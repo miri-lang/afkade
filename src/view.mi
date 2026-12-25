@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) Viacheslav Shynkarenko
+
+// The tilted view. The game plays on a flat floor. The picture turns that floor by
+// 45 degrees and tilts it away, so things can stand on it. A place in the picture
+// is `across` it and `down` it, in arena units.
+
+use system.math
+
+// The length of both sides of a square whose diagonal is 1.
+const TURN = 0.70710678
+
+// How much of a length down the floor is left in the picture, and of a height.
+const TILT = 0.6
+const LIFT = 0.8
+
+// The faces of a box that the picture shows.
+const FACES = 3
+const ROOF = 0
+const WALL_X = 1
+const WALL_Y = 2
+
+/// How far across the picture the floor at `x`, `y` is.
+fn across(x f32, y f32) f32
+    (x - y) * TURN
+
+/// How far down the picture the floor at `x`, `y` is. What is further down
+/// stands in front.
+fn down(x f32, y f32) f32
+    (x + y) * TURN * TILT
+
+/// The floor's `x` at a place in the picture.
+fn floor_x(across f32, down f32) f32
+    (down / TILT + across) * TURN
+
+/// The floor's `y` at a place in the picture.
+fn floor_y(across f32, down f32) f32
+    (down / TILT - across) * TURN
+
+/// How far, along x and along y, a point at `height` stands in front of the floor
+/// it hides.
+fn lean(height f32) f32
+    height * LIFT / TILT * TURN
+
+/// How high up a box the picture shows, where the floor at `x`, `y` would be. 0
+/// where the box does not hide that floor.
+fn seen_height(x f32, y f32, left f32, right f32, top f32, bottom f32, height f32) f32
+    let slope = lean(1.0)
+    let near = min(min(right - x, bottom - y) / slope, height)
+    let far = max(max(left - x, top - y) / slope, 0.0)
+    near if near > far else 0.0
+
+/// Which face of a box is seen at `seen`, a `seen_height` above 0, where the floor
+/// at `x` would be. The box ends at `right` and is `height` high.
+fn face(x f32, seen f32, right f32, height f32) int
+    if seen > height - 0.01: return ROOF
+    if x + lean(seen) > right - 0.01: return WALL_X
+    WALL_Y

@@ -4,7 +4,6 @@
 use system.math
 use system.testing.{assert, assert_eq}
 use local.arena
-use local.tuning
 use local.upgrades
 
 @test
@@ -30,8 +29,3 @@ fn the_camera_position_is_the_middle_of_the_screen()
 fn a_pixel_leads_back_to_the_position_drawn_there()
     let pixel = on_screen(900.0, 700.0, 0.25, SCREEN_HEIGHT)
     assert(abs(in_arena(pixel, 700.0, 0.25, SCREEN_HEIGHT) - 900.0) < 0.01)
-
-@test
-fn the_wide_view_fits_the_whole_arena()
-    assert(on_screen(0.0, ARENA_WIDTH * 0.5, WIDE_ZOOM, SCREEN_WIDTH) >= 0.0)
-    assert(on_screen(0.0, ARENA_HEIGHT * 0.5, WIDE_ZOOM, SCREEN_HEIGHT) >= 0.0)

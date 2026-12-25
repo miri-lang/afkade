@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) Viacheslav Shynkarenko
+
+use system.testing.{assert, assert_eq}
+use local.arena
+use local.tuning
+use local.yard
+
+@test
+fn every_stack_stands_inside_the_arena()
+    for stack in 0..STACKS
+        assert(STACK_COLUMN[stack] > 0 and STACK_COLUMN[stack] + STACK_COLUMNS[stack] < CELLS_ACROSS)
+        assert(STACK_ROW[stack] > 0 and STACK_ROW[stack] + STACK_ROWS[stack] < CELLS_DOWN)
+
+@test
+fn no_stack_is_higher_than_the_highest()
+    for stack in 0..STACKS
+        assert(STACK_HEIGHT[stack] as f32 <= HIGHEST_STACK)
+
+@test
+fn no_stack_stands_on_the_rails()
+    for stack in 0..STACKS
+        for rail in 0..RAILS
+            let gap = outside_span(RAIL_Y[rail] as f32, STACK_ROW[stack], STACK_ROWS[stack])
+            assert(gap > TRAIN_HALF_WIDTH + PLAYER_RADIUS)
+
+@test
+fn a_run_starts_in_the_open()
+    for stack in 0..STACKS
+        assert(stack_gap(stack, ARENA_WIDTH * 0.5, ARENA_HEIGHT * 0.5) > 200.0)
+
+@test
+fn a_point_under_a_stack_is_below_zero()
+    assert_eq(outside_box(-3.0, -8.0), -3.0)
+
+@test
+fn a_point_past_a_corner_is_measured_to_the_corner()
+    assert_eq(outside_box(3.0, 4.0), 5.0)
+
+@test
+fn a_point_beside_an_edge_is_measured_to_the_edge()
+    assert_eq(outside_box(-3.0, 4.0), 4.0)
+
+@test
+fn the_train_takes_the_rail_nearest_to_the_player()
+    assert_eq(nearest_rail(0.0), RAIL_Y[0] as f32)
+    assert_eq(nearest_rail(1500.0), RAIL_Y[1] as f32)
+    assert_eq(nearest_rail(ARENA_HEIGHT), RAIL_Y[2] as f32)
+
+@test
+fn a_stack_near_the_camera_hides_the_floor_behind_it()
+    let left = STACK_COLUMN[0] as f32 * CELL_SIZE
+    let top = STACK_ROW[0] as f32 * CELL_SIZE
+    assert(may_hide(0, left - 20.0, top - 20.0))
+    assert(may_hide(0, left + 20.0, top + 20.0))
+    assert(not may_hide(0, left - 400.0, top - 400.0))
+
+@test
+fn at_most_five_stacks_may_hide_one_cell()
+    for row in 0..CELLS_DOWN
+        for column in 0..CELLS_ACROSS
+            var hiding = 0
+            for stack in 0..STACKS
+                if may_hide(stack, (column as f32 + 0.5) * CELL_SIZE, (row as f32 + 0.5) * CELL_SIZE): hiding += 1
+            assert(hiding <= MOST_HIDING)
+
+@test
+fn a_body_that_runs_into_a_stack_is_put_beside_it()
+    let left = STACK_COLUMN[0] as f32 * CELL_SIZE
+    let y = (STACK_ROW[0] as f32 + 2.0) * CELL_SIZE
+    assert_eq(cleared_x(0, left + 2.0, y, 9.0), left - 9.0)
+    assert_eq(cleared_y(0, left + 2.0, y, 9.0), y)
+
+@test
+fn a_body_in_the_open_stays_where_it_is()
+    assert_eq(cleared_x(0, 10.0, 10.0, 9.0), 10.0)
+    assert_eq(cleared_y(0, 10.0, 10.0, 9.0), 10.0)
+
+@test
+fn a_shadow_falls_on_one_side_of_a_stack()
+    let right = (STACK_COLUMN[0] + STACK_COLUMNS[0]) as f32 * CELL_SIZE
+    let left = STACK_COLUMN[0] as f32 * CELL_SIZE
+    let y = (STACK_ROW[0] as f32 + 1.0) * CELL_SIZE
+    assert(in_shadow(0, right + 10.0, y))
+    assert(not in_shadow(0, left - 10.0, y))

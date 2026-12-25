@@ -18,13 +18,16 @@ import { openStage, PHASE, png } from "./stage.mjs";
 const STEP = 1 / 60;
 const LONGEST_WAIT = 90 / STEP;
 
-// The spark of this pilot's finale lights some 1,500 drones by itself. A longer
-// chain shows that it went on from drone to drone.
-const JUMPED = 2500;
+// A spark lights the drones in its reach at once. What a chain gains after that
+// went on from drone to drone, and this pilot's chains gain more than this.
+const JUMPED = 100;
 
-// How fast the pilot turns, in radians a second. Wider circles meet the walls,
-// tighter ones gather a smaller crowd.
-const TURN = 1.5;
+// How fast the pilot turns, in radians a second: slower turns lead it into the
+// stacks around the start. The circle it points along, in pixels, is round on the
+// floor and flat in the tilted view.
+const TURN = 2;
+const CIRCLE = 450;
+const TILT = 0.6;
 
 // The middle of the first card, as `src/upgrades.mi` places it.
 const FIRST_CARD = [300, 370];
@@ -63,11 +66,18 @@ check(stage.board.phase === PHASE.flying && stage.board.wave === 1, "a press did
 await frames(30);
 check(stage.board.alive > 0, "a run started without a swarm");
 
+let jumped = 0;
+let chain = 0;
 await until(PHASE.finale, "the first wave did not end in a finale", () => {
   check(stage.board.phase === PHASE.flying, "the pilot was lost in the first wave");
   const turn = played * STEP * TURN;
-  stage.point(width * (0.5 + 0.25 * Math.cos(turn)), height * (0.5 + 0.45 * Math.sin(turn)));
-  if (stage.board.charge === 1) stage.press();
+  stage.point(width / 2 + CIRCLE * Math.cos(turn), height / 2 + CIRCLE * TILT * Math.sin(turn));
+  if (chain > 0) jumped += Math.max(0, stage.board.chain - chain);
+  chain = stage.board.chain;
+  if (stage.board.charge === 1) {
+    stage.press();
+    chain = 0;
+  }
 });
 await frames(20);
 const picture = await stage.pixels();
@@ -76,7 +86,7 @@ if (process.argv[3]) writeFileSync(process.argv[3], png(width, height, picture))
 
 await until(PHASE.choosing, "the finale did not lead to a choice", () => {});
 const { score, longest, biggest, picks } = stage.board;
-check(longest > JUMPED, `the longest chain was ${longest}, not more than ${JUMPED}`);
+check(jumped > JUMPED, `the sparks went on to only ${jumped} drones`);
 check(score >= longest, `a chain of ${longest} scored only ${score}`);
 check(biggest > 0 && picks >= 1, `a finale of ${biggest} bought ${picks} upgrades`);
 
@@ -100,5 +110,5 @@ const again = stage.board;
 check(again.phase === PHASE.flying && again.wave === 1, "a press did not start a new run");
 check(again.score === 0 && again.levels === 0, "the new run kept something of the old one");
 
-console.log(`smoke: ${Math.round(played * STEP)} s of play at ${width}x${height}, longest chain ${longest}, finale ${biggest}, ok`);
+console.log(`smoke: ${Math.round(played * STEP)} s of play at ${width}x${height}, ${jumped} jumps, longest chain ${longest}, finale ${biggest}, ok`);
 process.exit(0);

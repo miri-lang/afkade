@@ -52,3 +52,17 @@ fn a_sighting_remembers_the_drone()
 @test
 fn the_farthest_sighting_fits_a_kernel_number()
     assert(sighting(GUN_RANGE, SIGHTED_DRONES - 1) < 2147483647)
+
+@test
+fn the_way_down_leads_to_the_shorter_side()
+    assert(downhill(100, 120, 140) < 0.0)
+    assert(downhill(140, 120, 100) > 0.0)
+
+@test
+fn a_wall_pushes_the_way_down_to_the_other_side()
+    assert(downhill(NO_WAY, 120, 120) > 0.0)
+
+@test
+fn an_open_way_is_no_detour()
+    assert(not is_detour(540, 500.0))
+    assert(is_detour(700, 500.0))

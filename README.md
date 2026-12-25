@@ -4,9 +4,10 @@
 
 [![CI](https://github.com/miri-lang/afkade/actions/workflows/ci.yml/badge.svg)](https://github.com/miri-lang/afkade/actions/workflows/ci.yml)
 
-Afkade is a browser game in the making. Thousands of drones chase you, and
-where you fly decides how tightly they pack. Stay close to them to build up
-charge, then press: a spark jumps from drone to drone until it meets a gap.
+Afkade is a browser game in the making. Thousands of drones chase you through a
+freight yard at night, around its stacks of containers, and where you fly decides
+how tightly they pack. Stay close to them to build up charge, then press: a spark
+jumps from drone to drone until it meets a gap.
 
 A run is five waves of 60 seconds. Each ends in a finale that lights whatever you
 have gathered, and the bigger the crowd, the more upgrades you pick for the next
@@ -17,7 +18,7 @@ Every drone, collision, spark and pixel is computed by
 [Miri](https://miri-lang.org) kernels on state that stays on the GPU. There is
 nothing to install: it runs in a browser with WebGPU.
 
-**Status: a prototype made of dots.** A full run can be played. It has
+**Status: a prototype made of plain shapes.** A full run can be played. It has
 no art yet, and it is steered with the pointer only.
 
 ## What the code looks like
@@ -38,8 +39,7 @@ gpu frame
         let at = i * DRONE_FIELDS
         next[i] = NOBODY as i32
         if drone_a[at + BURN] >= 0.0
-            let cell = cell_row(drone_a[at + Y]) * CELLS_ACROSS + cell_column(drone_a[at + X])
-            next[i] = atomic_exchange(first, cell, i as i32)
+            next[i] = atomic_exchange(first, cell_at(drone_a[at + X], drone_a[at + Y]), i as i32)
 ```
 
 `gpu var` puts an array in GPU memory. `gpu frame` runs its body on every

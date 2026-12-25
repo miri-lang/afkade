@@ -85,6 +85,7 @@ const GROUNDER_SPEED = 70.0
 const GROUNDER_BODY = 24.0
 const GROUNDER_RING = 170.0
 const GROUNDER_LIFE = 40.0
+const GROUNDER_ROOM = 24.0
 const GIANT_BODY = 60.0
 const GIANT_RING = 420.0
 const GIANT_LIFE = 110.0
@@ -96,7 +97,7 @@ const TRAIN_WARNING = 1.6
 const TRAIN_SPEED = 2200.0
 const TRAIN_LENGTH = 1600.0
 const TRAIN_HALF_WIDTH = 55.0
-const TRACK_SPREAD = 160.0
+const TRAIN_HEIGHT = 90.0
 
 // A chain that reaches a new tier shakes the picture. A long one also slows the
 // world for a moment.
@@ -109,9 +110,13 @@ const SHAKE_GRIP = 6.0
 const FLASH_SECONDS = 0.18
 
 // The camera pulls back until the whole arena fits.
-const CLOSE_ZOOM = 1.0
-const WIDE_ZOOM = 0.25
+const CLOSE_ZOOM = 1.4
+const WIDE_ZOOM = 0.205
 const CAMERA_GRIP = 3.5
+
+// How high above the floor things fly.
+const DRONE_HOVER = 8.0
+const PLAYER_HOVER = 14.0
 
 // How the upgrades that take time behave. What a level adds is in `upgrades`.
 const UNDERTOW_SECONDS = 0.3

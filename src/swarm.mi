@@ -8,6 +8,12 @@ use local.tuning
 
 const SIGHTED_DRONES = 131072
 
+// The ways from cell to cell, in arena units: to one beside, and to one at a corner.
+// No way leads through a cell with a stack on it.
+const STRAIGHT_WAY = 20
+const CORNER_WAY = 28
+const NO_WAY = 1000000
+
 /// A number in 0..1 for drone `who`. The same `draw` always gives the same number.
 fn chance(who int, draw int) f32
     let mixed = hash_u32(wrapping_add(hash_u32(who as u32), draw as u32))
@@ -31,3 +37,14 @@ fn sighting(distance f32, who int) int
 /// The drone in a `sighting`.
 fn sighted(sighting int) int
     sighting % SIGHTED_DRONES
+
+/// Which way is shorter along one axis, from the lengths of the ways through the
+/// spots `before`, `here` and `after`: above 0 when it is on through `after`. A
+/// wall counts as a longer way.
+fn downhill(before int, here int, after int) f32
+    (min(before, here + STRAIGHT_WAY) - min(after, here + STRAIGHT_WAY)) as f32
+
+/// Whether something stands in the straight line, when the way to a spot
+/// `distance` away is `way` long.
+fn is_detour(way int, distance f32) bool
+    way as f32 > distance * 1.1 + 40.0

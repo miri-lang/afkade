@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) Viacheslav Shynkarenko
+
+use system.math
+use system.testing.{assert, assert_eq}
+use local.arena
+use local.tuning
+use local.view
+
+@test
+fn a_place_in_the_picture_leads_back_to_the_floor()
+    let a = across(1200.0, 300.0)
+    let d = down(1200.0, 300.0)
+    assert(abs(floor_x(a, d) - 1200.0) < 0.01)
+    assert(abs(floor_y(a, d) - 300.0) < 0.01)
+
+@test
+fn the_tilt_and_the_lift_belong_to_one_camera()
+    assert(abs(TILT * TILT + LIFT * LIFT - 1.0) < 0.0001)
+
+@test
+fn what_has_more_of_x_and_y_stands_in_front()
+    assert(down(200.0, 200.0) > down(100.0, 200.0))
+    assert(down(200.0, 200.0) > down(200.0, 100.0))
+
+@test
+fn the_wide_view_fits_the_whole_arena()
+    let middle_across = across(ARENA_WIDTH * 0.5, ARENA_HEIGHT * 0.5)
+    let middle_down = down(ARENA_WIDTH * 0.5, ARENA_HEIGHT * 0.5)
+    assert(on_screen(across(0.0, ARENA_HEIGHT), middle_across, WIDE_ZOOM, SCREEN_WIDTH) >= 0.0)
+    assert(on_screen(across(ARENA_WIDTH, 0.0), middle_across, WIDE_ZOOM, SCREEN_WIDTH) <= SCREEN_WIDTH as f32)
+    assert(on_screen(0.0, middle_down, WIDE_ZOOM, SCREEN_HEIGHT) >= 0.0)
+    assert(on_screen(down(ARENA_WIDTH, ARENA_HEIGHT), middle_down, WIDE_ZOOM, SCREEN_HEIGHT) <= SCREEN_HEIGHT as f32)
+
+@test
+fn the_floor_in_front_of_a_box_is_not_hidden()
+    assert(seen_height(130.0, 50.0, 0.0, 100.0, 0.0, 100.0, 60.0) == 0.0)
+
+@test
+fn the_roof_of_a_box_is_as_high_as_the_box()
+    assert(seen_height(0.0, 0.0, 0.0, 200.0, 0.0, 200.0, 60.0) == 60.0)
+
+@test
+fn a_wall_is_seen_where_the_floor_behind_it_would_be()
+    let height = seen_height(90.0, 50.0, 0.0, 100.0, 0.0, 100.0, 60.0)
+    assert(abs(90.0 + lean(height) - 100.0) < 0.01)
+
+@test
+fn a_height_leans_as_far_as_the_picture_lifts_it()
+    let floor = down(lean(50.0), lean(50.0))
+    assert(abs(floor - 50.0 * LIFT) < 0.01)
+
+@test
+fn each_face_of_a_box_is_told_apart()
+    assert_eq(face(10.0, 60.0, 200.0, 60.0), ROOF)
+    assert_eq(face(200.0 - lean(20.0), 20.0, 200.0, 60.0), WALL_X)
+    assert_eq(face(10.0, 20.0, 200.0, 60.0), WALL_Y)
