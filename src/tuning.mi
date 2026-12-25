@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) Viacheslav Shynkarenko
 
-// Every number that decides how a round feels, in one place. Distances are in
+// Every number that decides how a run feels, in one place. Distances are in
 // arena units: one unit is one pixel while the camera is close.
 
-// The round.
-const ROUND_SECONDS = 60.0
+// The run.
+const WAVES = 5
+const WAVE_SECONDS = 60.0
 const FINALE_SECONDS = 2.0
 const RETRY_SECONDS = 1.0
+const CHOICE_SECONDS = 0.5
 // A slow frame is simulated as a shorter one, so nothing jumps through a wall.
 const LONGEST_STEP = 0.034
 
@@ -27,17 +29,18 @@ const SHOCK_SPEED = 620.0
 // Charge, and the spark it buys.
 const CHARGE_RADIUS = 110.0
 const CHARGE_PER_DRONE = 0.006
+const LEAST_CHARGE = 0.15
 const SPARK_REACH = 170.0
 const FINALE_REACH = 320.0
 
-// The swarm, and how it grows during a round.
-const FIRST_WAVE = 5000
-const SECOND_WAVE = 25000
-const THIRD_WAVE = 60000
-const FLOOD = 100000
-const SECOND_WAVE_AT = 10.0
-const THIRD_WAVE_AT = 25.0
-const FLOOD_AT = 45.0
+// The gun fires by itself at the Grounder, or else at the nearest drone.
+const GUN_SECONDS = 0.2
+const GUN_RANGE = 320.0
+
+// The swarm at the end of each wave, and how it grows until then.
+const CROWDS = [15000, 30000, 50000, 75000, 100000]
+const OPENING_SHARE = 0.3
+const FULL_AT = 45.0
 const DRONE_RADIUS = 3.0
 const TOUCH_RADIUS = 11.0
 const SEPARATION = 8.0
@@ -47,6 +50,7 @@ const NOTICE_RADIUS = 700.0
 const SLOWEST = 90.0
 const FASTEST = 260.0
 const DRIFT_SPEED = 25.0
+const DRIFT_TURN = 0.005
 const DRONE_GRIP = 1.2
 
 // The chain. A lit drone passes the spark on for a moment, then only burns.
@@ -61,7 +65,62 @@ const RETURN_NEAREST = 800.0
 const RETURN_FARTHEST = 1500.0
 const START_CLEARING = 420.0
 
+// Darters cross in a straight column, after a streak that shows where.
+const DARTERS_FROM = 2
+const DART_EVERY = 7.0
+const DART_WARNING = 1.2
+const DART_SPEED = 900.0
+const DART_RUNUP = 900.0
+const DART_RUNOUT = 1400.0
+const DART_ABREAST = 4
+const DART_SPACING = 13.0
+const DART_WEIGHT = 3
+
+// The Grounder walks after the player. No chain passes its ring until the gun
+// has broken it, and then everything in the ring is lit.
+const GROUNDER_FROM = 3
+const GROUNDER_AT = 10.0
+const GROUNDER_DISTANCE = 600.0
+const GROUNDER_SPEED = 70.0
+const GROUNDER_BODY = 24.0
+const GROUNDER_RING = 170.0
+const GROUNDER_LIFE = 40.0
+const GIANT_BODY = 60.0
+const GIANT_RING = 420.0
+const GIANT_LIFE = 110.0
+
+// The freight train, after its track has lit up.
+const TRAINS_FROM = 4
+const TRAIN_EVERY = 9.0
+const TRAIN_WARNING = 1.6
+const TRAIN_SPEED = 2200.0
+const TRAIN_LENGTH = 1600.0
+const TRAIN_HALF_WIDTH = 55.0
+const TRACK_SPREAD = 160.0
+
+// A chain that reaches a new tier shakes the picture. A long one also slows the
+// world for a moment.
+const SLOW_FROM_TIER = 3
+const SLOW_SECONDS = 0.3
+const SLOW_MOTION = 0.25
+const SHAKE_PER_TIER = 4.0
+const HIT_SHAKE = 10.0
+const SHAKE_GRIP = 6.0
+const FLASH_SECONDS = 0.18
+
 // The camera pulls back until the whole arena fits.
 const CLOSE_ZOOM = 1.0
 const WIDE_ZOOM = 0.25
-const CAMERA_GRIP = 2.5
+const CAMERA_GRIP = 3.5
+
+// How the upgrades that take time behave. What a level adds is in `upgrades`.
+const UNDERTOW_SECONDS = 0.3
+const UNDERTOW_SPEED = 900.0
+const UNDERTOW_GRIP = 14.0
+const RAM_SECONDS = 3.0
+const RAM_PACE = 0.9
+const TRACER_HALF_WIDTH = 16.0
+const LEAP_PAUSE = 0.06
+const LEAP_NEAREST = 20.0
+const LEAP_FARTHEST = 90.0
+const LEAP_THROWS = 12

@@ -11,8 +11,11 @@ import { pathToFileURL } from "node:url";
 
 import { deflateSync } from "node:zlib";
 
-const BOARD = ["phase", "seconds", "score", "chain", "longest", "plates", "charge", "alive"];
-export const PHASE = { waiting: 0, flying: 1, finale: 2, over: 3 };
+const BOARD = [
+  "phase", "seconds", "score", "chain", "longest", "plates", "charge", "alive",
+  "wave", "picks", "left", "middle", "right", "card", "levels", "biggest",
+];
+export const PHASE = { waiting: 0, flying: 1, finale: 2, over: 3, choosing: 4 };
 
 /** Mounts the game in `site` and returns the controls to play it with. */
 export async function openStage(site) {

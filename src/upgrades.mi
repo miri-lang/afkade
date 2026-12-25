@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) Viacheslav Shynkarenko
+
+// The upgrades: which there are, how the ones a player has are kept in one
+// number, which three are offered, and what a level of each one does.
+
+use system.math
+use local.tuning
+
+// The page has a name and a description for each, in the same order.
+const LONG_ARC = 0
+const LEAP = 1
+const LURE = 2
+const UNDERTOW = 3
+const RAM = 4
+const PLATING = 5
+const TRACER = 6
+const MINE = 7
+const UPGRADES = 8
+
+const HIGHEST_LEVEL = 3
+
+// Levels are the digits of a number in this base, one digit for each upgrade.
+const LEVEL_BASE = 4
+
+const OFFERS = 3
+const NO_CARD = -1
+
+// The three cards on the screen, in pixels. The page writes on them.
+const CARDS_LEFT = 150.0
+const CARD_TOP = 250.0
+const CARD_WIDTH = 300.0
+const CARD_HEIGHT = 240.0
+const CARD_STRIDE = 340.0
+
+fn place(upgrade int) int
+    var value = 1
+    for _digit in 0..upgrade
+        value *= LEVEL_BASE
+    value
+
+/// The level of `upgrade` in `levels`, 0 for one the player does not have.
+fn level(levels int, upgrade int) int
+    levels / place(upgrade) % LEVEL_BASE
+
+/// `levels` with `upgrade` one level higher. It must be below `HIGHEST_LEVEL`.
+fn raised(levels int, upgrade int) int
+    levels + place(upgrade)
+
+/// The upgrade on card `card`. The cards of one `draw` are all different, and
+/// none of them is at its highest level.
+fn offered(levels int, card int, draw int) int
+    // An odd stride visits all eight upgrades once.
+    let stride = draw / UPGRADES % 4 * 2 + 1
+    var found = 0
+    for turn in 0..UPGRADES
+        let upgrade = (draw + turn * stride) % UPGRADES
+        if level(levels, upgrade) < HIGHEST_LEVEL
+            if found == card: return upgrade
+            found += 1
+    LONG_ARC
+
+/// The card at a pixel of the screen, or `NO_CARD`.
+fn card_under(x f32, y f32) int
+    let card = floor((x - CARDS_LEFT) / CARD_STRIDE)
+    let inside = x - CARDS_LEFT - card * CARD_STRIDE < CARD_WIDTH
+    if y < CARD_TOP or y >= CARD_TOP + CARD_HEIGHT: return NO_CARD
+    if card < 0.0 or card >= OFFERS as f32 or not inside: return NO_CARD
+    card as int
+
+/// Long Arc: how far a spark jumps from drone to drone.
+fn spark_gap(long_arc int) f32
+    SPARK_GAP + long_arc as f32 * 2.0
+
+/// Lure: from how far away a drone gives chase.
+fn notice_radius(lure int) f32
+    NOTICE_RADIUS + lure as f32 * 400.0
+
+/// Undertow: from how far away a discharge pulls the crowd in before it fires.
+fn undertow_radius(undertow int) f32
+    if undertow == 0: return 0.0
+    200.0 + undertow as f32 * 120.0
+
+/// Plating: how many plates the hull holds.
+fn most_plates(plating int) f32
+    ARMOUR + plating as f32
+
+/// Ram: the harm that straight, fast flight can build up to absorb, in plates.
+fn ram_strength(ram int) f32
+    ram as f32 * 0.5
+
+/// Tracer: how far a discharge shoots ahead of the player.
+fn tracer_length(tracer int) f32
+    if tracer == 0: return 0.0
+    300.0 + tracer as f32 * 200.0
+
+/// Mine: the spark a discharge of `reach` leaves behind for the next one.
+fn mine_reach(mine int, reach f32) f32
+    if mine == 0: return 0.0
+    reach * (0.5 + mine as f32 * 0.25)

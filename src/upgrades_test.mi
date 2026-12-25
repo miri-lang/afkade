@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) Viacheslav Shynkarenko
+
+use system.testing.{assert, assert_eq}
+use local.tuning
+use local.upgrades
+
+// Every upgrade at its highest level but one.
+fn all_but(upgrade int) int
+    var levels = 0
+    for other in 0..UPGRADES
+        if other != upgrade
+            for _step in 0..HIGHEST_LEVEL
+                levels = raised(levels, other)
+    levels
+
+@test
+fn a_new_player_has_no_upgrades()
+    for upgrade in 0..UPGRADES
+        assert_eq(level(0, upgrade), 0)
+
+@test
+fn raising_one_upgrade_leaves_the_others_alone()
+    let levels = raised(raised(0, MINE), LEAP)
+    assert_eq(level(levels, MINE), 1)
+    assert_eq(level(levels, LEAP), 1)
+    assert_eq(level(levels, LURE), 0)
+
+@test
+fn levels_survive_being_kept_in_a_float()
+    let levels = raised(all_but(LONG_ARC), LONG_ARC)
+    assert_eq(levels as f32 as int, levels)
+
+@test
+fn the_three_cards_are_always_different()
+    for draw in 0..200
+        let left = offered(0, 0, draw)
+        let middle = offered(0, 1, draw)
+        let right = offered(0, 2, draw)
+        assert(left != middle and middle != right and left != right)
+
+@test
+fn every_upgrade_is_offered_sooner_or_later()
+    for upgrade in 0..UPGRADES
+        var seen = false
+        for draw in 0..32
+            if offered(0, 0, draw) == upgrade: seen = true
+        assert(seen)
+
+@test
+fn an_upgrade_at_its_highest_level_is_not_offered()
+    for draw in 0..32
+        assert_eq(offered(all_but(LURE), 0, draw), LURE)
+
+@test
+fn the_most_a_run_can_win_leaves_three_to_offer()
+    // Three upgrades after each wave but the last fill at most four of them.
+    assert((WAVES - 1) * 3 / HIGHEST_LEVEL <= UPGRADES - OFFERS)
+
+@test
+fn a_pointer_on_a_card_finds_it()
+    for card in 0..OFFERS
+        let middle = CARDS_LEFT + card as f32 * CARD_STRIDE + CARD_WIDTH * 0.5
+        assert_eq(card_under(middle, CARD_TOP + 1.0), card)
+
+@test
+fn a_pointer_beside_the_cards_finds_none()
+    assert_eq(card_under(CARDS_LEFT - 1.0, CARD_TOP + 1.0), NO_CARD)
+    assert_eq(card_under(CARDS_LEFT + CARD_WIDTH + 1.0, CARD_TOP + 1.0), NO_CARD)
+    assert_eq(card_under(CARDS_LEFT + 3.0 * CARD_STRIDE + 1.0, CARD_TOP + 1.0), NO_CARD)
+    assert_eq(card_under(CARDS_LEFT + 1.0, CARD_TOP - 1.0), NO_CARD)
+
+@test
+fn long_arc_lets_a_spark_jump_further()
+    assert_eq(spark_gap(0), SPARK_GAP)
+    assert(spark_gap(2) > spark_gap(1))
+
+@test
+fn lure_wakes_drones_further_away()
+    assert_eq(notice_radius(0), NOTICE_RADIUS)
+    assert(notice_radius(1) > NOTICE_RADIUS)
+
+@test
+fn undertow_pulls_only_when_it_was_picked()
+    assert_eq(undertow_radius(0), 0.0)
+    assert(undertow_radius(2) > undertow_radius(1))
+
+@test
+fn plating_adds_one_plate_a_level()
+    assert_eq(most_plates(0), ARMOUR)
+    assert_eq(most_plates(1), ARMOUR + 1.0)
+
+@test
+fn ram_absorbs_nothing_until_it_was_picked()
+    assert_eq(ram_strength(0), 0.0)
+    assert(ram_strength(1) > DAMAGE)
+
+@test
+fn a_tracer_flies_further_with_each_level()
+    assert_eq(tracer_length(0), 0.0)
+    assert(tracer_length(3) > tracer_length(1))
+
+@test
+fn a_mine_is_as_strong_as_the_discharge_that_left_it()
+    assert_eq(mine_reach(0, 100.0), 0.0)
+    assert(mine_reach(1, 100.0) > mine_reach(1, 50.0))
+    assert(mine_reach(2, 100.0) > mine_reach(1, 100.0))

@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) Viacheslav Shynkarenko
+
+// What the later waves bring besides the crowd: columns of Darters, the
+// Grounder and the freight train.
+
+use system.math
+use local.tuning
+
+/// How far the point `x`, `y` is from another one.
+fn apart(x f32, y f32, other_x f32, other_y f32) f32
+    let dx = other_x - x
+    let dy = other_y - y
+    sqrt(dx * dx + dy * dy)
+
+/// How far the point `x`, `y` is from the line between two points.
+fn from_line(x f32, y f32, from_x f32, from_y f32, to_x f32, to_y f32) f32
+    let along_x = to_x - from_x
+    let along_y = to_y - from_y
+    let length = max(along_x * along_x + along_y * along_y, 0.0001)
+    let share = clamp(((x - from_x) * along_x + (y - from_y) * along_y) / length, 0.0, 1.0)
+    apart(x, y, from_x + along_x * share, from_y + along_y * share)
+
+/// How far behind the point it aims at Darter `who` starts.
+fn dart_runup(who int) f32
+    DART_RUNUP + (who / DART_ABREAST) as f32 * DART_SPACING
+
+/// How far to the side of the column's middle Darter `who` flies.
+fn dart_side(who int) f32
+    ((who % DART_ABREAST) as f32 - (DART_ABREAST as f32 - 1.0) * 0.5) * DART_SPACING
+
+/// How wide the Grounder of `wave` is, from its middle.
+fn grounder_body(wave int) f32
+    GIANT_BODY if wave >= WAVES else GROUNDER_BODY
+
+/// How far the ring of the Grounder of `wave` reaches.
+fn grounder_ring(wave int) f32
+    GIANT_RING if wave >= WAVES else GROUNDER_RING
+
+/// How many shots break the Grounder of `wave`.
+fn grounder_life(wave int) f32
+    GIANT_LIFE if wave >= WAVES else GROUNDER_LIFE
+
+/// Where the front of the train is, `clock` seconds after the last one left.
+/// Below 0 it has not entered the arena yet.
+fn train_front(clock f32) f32
+    (clock - TRAIN_EVERY) * TRAIN_SPEED
+
+/// Whether the train on `track` is over the point `x`, `y`.
+fn under_train(x f32, y f32, clock f32, track f32) bool
+    let front = train_front(clock)
+    x < front and x > front - TRAIN_LENGTH and abs(y - track) < TRAIN_HALF_WIDTH

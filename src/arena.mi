@@ -12,11 +12,11 @@ const ARENA_WIDTH = 5120.0
 const ARENA_HEIGHT = 2880.0
 const FLOOR_TILE = 80.0
 
-// A cell is at least as wide as a spark jumps, so everything a drone can reach
+// A cell is at least as wide as the longest arc of a spark, so everything a drone can reach
 // is in its own cell or one of the eight around it.
-const CELL_SIZE = 16.0
-const CELLS_ACROSS = 320
-const CELLS_DOWN = 180
+const CELL_SIZE = 20.0
+const CELLS_ACROSS = 256
+const CELLS_DOWN = 144
 
 /// The column of the grid that holds `x`. Outside the arena it is the nearest one.
 fn cell_column(x f32) int

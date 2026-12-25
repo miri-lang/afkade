@@ -6,15 +6,19 @@
 
 Afkade is a browser game in the making. Thousands of drones chase you, and
 where you fly decides how tightly they pack. Stay close to them to build up
-charge, then press: a spark jumps from drone to drone until it meets a gap. You
-have 60 seconds. The bigger the crowd you dare to gather, the more it is worth.
+charge, then press: a spark jumps from drone to drone until it meets a gap.
+
+A run is five waves of 60 seconds. Each ends in a finale that lights whatever you
+have gathered, and the bigger the crowd, the more upgrades you pick for the next
+wave: sparks that leap over gaps, a mine that waits for your next discharge, an
+undertow that pulls the crowd in.
 
 Every drone, collision, spark and pixel is computed by
 [Miri](https://miri-lang.org) kernels on state that stays on the GPU. There is
 nothing to install: it runs in a browser with WebGPU.
 
-**Status: a prototype made of dots.** A full round can be played. It has no art
-and no sound yet, and it is steered with the pointer only.
+**Status: a prototype made of dots.** A full run can be played. It has
+no art yet, and it is steered with the pointer only.
 
 ## What the code looks like
 
@@ -49,12 +53,12 @@ The rules are ordinary functions, such as this one in
 [its tests](src/swarm_test.mi) call the same function on the CPU:
 
 ```miri
-fn passes_spark(burning f32, distance f32) bool
-    burning >= SPARK_DELAY and burning < SPARK_SECONDS and distance < SPARK_GAP
+fn passes_spark(burning f32, distance f32, gap f32) bool
+    burning >= SPARK_DELAY and burning < SPARK_SECONDS and distance < gap
 
 @test
 fn a_gap_stops_a_spark()
-    assert(not passes_spark(SPARK_DELAY, SPARK_GAP))
+    assert(not passes_spark(SPARK_DELAY, SPARK_GAP, SPARK_GAP))
 ```
 
 ## Run it
@@ -84,12 +88,12 @@ make serve                  # http://localhost:8000
 | `make gate` | Everything below except `serve`. Run it before a commit. |
 | `make check` | Formatting, errors and warnings. |
 | `make test` | The tests, on the CPU. |
-| `make smoke` | Builds the game and plays a round on the GPU without a browser. Needs [Deno](https://deno.com). |
+| `make smoke` | Builds the game and plays it on the GPU without a browser: a wave, an upgrade, a loss, a new run. Needs [Deno](https://deno.com). |
 | `make serve` | Builds the site and serves it locally. |
 
 ```
 src/        the game, in Miri
-web/        the page around it: canvas, score, messages, styling
+web/        the page around it: canvas, words, sound, styling
 tools/      the player for the smoke check
 ```
 

@@ -35,7 +35,7 @@ canvas {
 }
 
 /* The words lie over the picture and let the pointer through to the game. */
-#score, #clock, #chain, #message {
+#score, #clock, #chain, #news, #message, #choice {
   position: absolute;
   margin: 0;
   pointer-events: none;
@@ -44,8 +44,48 @@ canvas {
 }
 
 #score { top: 2%; left: 2%; }
-#clock { top: 2%; right: 2%; }
+#clock { top: 2%; right: 2%; white-space: pre; }
 #chain { top: 14%; width: 100%; text-align: center; font-size: 5cqw; color: #ffb454; }
+
+#news { top: 18%; width: 100%; text-align: center; text-shadow: 0 0 0.6em #07070f, 0 0 0.6em #07070f; }
+#chain[data-tier="2"] { font-size: 6cqw; }
+#chain[data-tier="3"] { font-size: 8cqw; }
+#chain[data-tier="4"] { font-size: 11cqw; color: #fff1d6; }
+
+/* The cards are drawn by the game. These boxes lie exactly over them, at the
+   places `src/upgrades.mi` gives: 300 by 240 pixels of 1280 by 720. */
+#choice { inset: 0; }
+#won { margin: 0; position: absolute; top: 22%; width: 100%; text-align: center; }
+
+.card {
+  position: absolute;
+  top: 34.72%;
+  width: 23.44%;
+  height: 33.33%;
+  box-sizing: border-box;
+  padding: 1.5%;
+  text-align: center;
+  font-size: 1.5cqw;
+}
+
+.card:nth-of-type(1) { left: 11.72%; }
+.card:nth-of-type(2) { left: 38.28%; }
+.card:nth-of-type(3) { left: 64.84%; }
+.card h2 { margin: 0 0 0.5em; font-size: 2.2cqw; color: #ffb454; }
+.card p { margin: 0.4em 0; }
+
+#mute {
+  position: absolute;
+  right: 2%;
+  bottom: 2%;
+  padding: 0.3em 0.6em;
+  border: 0;
+  background: none;
+  color: #8d97b0;
+  font: inherit;
+  font-size: max(0.75rem, 1.2cqw);
+  cursor: pointer;
+}
 
 #message {
   bottom: 8%;

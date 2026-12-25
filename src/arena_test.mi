@@ -5,10 +5,11 @@ use system.math
 use system.testing.{assert, assert_eq}
 use local.arena
 use local.tuning
+use local.upgrades
 
 @test
 fn a_cell_is_wide_enough_for_a_spark_to_reach_only_the_next_one()
-    assert(CELL_SIZE >= SPARK_GAP)
+    assert(CELL_SIZE >= spark_gap(HIGHEST_LEVEL))
 
 @test
 fn the_grid_covers_the_arena_exactly()

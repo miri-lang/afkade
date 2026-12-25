@@ -6,6 +6,8 @@
 use system.math
 use local.tuning
 
+const SIGHTED_DRONES = 131072
+
 /// A number in 0..1 for drone `who`. The same `draw` always gives the same number.
 fn chance(who int, draw int) f32
     let mixed = hash_u32(wrapping_add(hash_u32(who as u32), draw as u32))
@@ -15,7 +17,17 @@ fn chance(who int, draw int) f32
 fn elbow_room(distance f32) f32
     max(0.0, SEPARATION - distance) * PUSH
 
-/// Whether a drone lit `burning` seconds ago passes its spark over `distance`.
-/// An unlit drone has burned for 0 seconds and passes nothing.
-fn passes_spark(burning f32, distance f32) bool
-    burning >= SPARK_DELAY and burning < SPARK_SECONDS and distance < SPARK_GAP
+/// Whether a drone lit `burning` seconds ago passes its spark over `distance`,
+/// when sparks jump less than `gap`. An unlit drone has burned for 0 seconds and
+/// passes nothing.
+fn passes_spark(burning f32, distance f32, gap f32) bool
+    burning >= SPARK_DELAY and burning < SPARK_SECONDS and distance < gap
+
+/// Drone `who`, seen `distance` away, as one number: the nearest drone has the
+/// lowest. It holds distances below 500 and the numbers of 131,072 drones.
+fn sighting(distance f32, who int) int
+    (distance * 32.0) as int * SIGHTED_DRONES + who
+
+/// The drone in a `sighting`.
+fn sighted(sighting int) int
+    sighting % SIGHTED_DRONES

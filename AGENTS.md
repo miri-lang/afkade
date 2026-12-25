@@ -57,6 +57,9 @@ kernel or a function, not as a framework layer.
 ## 3. Writing Miri well
 
 - The code is what a fluent author would write: minimal, and obvious to read.
+- Choosing one of several values is a `match`, or a table when the choice is by
+  number. In a function that a kernel calls, `match` does not work yet: use early
+  returns and leave a `TODO` (§5).
 - Full words for names: `lamp_radius`, not `lr`. `x`, `y`, `dx`, `dy` are fine.
   `snake_case` for functions and variables, `UpperCamelCase` for types,
   `SCREAMING_SNAKE_CASE` for constants.
@@ -89,12 +92,13 @@ make -j3 gate      # check, test, build, smoke
 - `make check` allows no warnings.
 - `make test` runs the tests on the CPU. One behaviour per test, named as a
   sentence. Every test can fail.
-- `make smoke` plays a round of the built game on this machine's GPU without a
-  browser: a blind pilot starts it, gathers a chain and starts again. It needs
-  Deno. CI has no GPU and skips it, so a green CI run does not cover it. The
-  pilot is usually caught before the finale, so the finale is checked by eye.
+- `make smoke` plays the built game on this machine's GPU without a browser: a
+  blind pilot flies the first wave and its finale, picks its upgrades, loses the
+  second wave and starts again. It needs Deno. CI has no GPU and skips it, so a
+  green CI run does not cover it. The pilot never sees waves three to five, so
+  the Grounder, the train and the last finale are checked by eye.
 - A visual change is also looked at: `make serve`, then a browser.
-- How a round feels is in `src/tuning.mi`. Change a number there, not in a kernel.
+- How a run feels is in `src/tuning.mi`. Change a number there, not in a kernel.
 
 ## 5. When Miri gets in the way
 
@@ -108,8 +112,10 @@ the feature it interrupted.
    maintainer's task tracker. Without access to that, open an issue on
    [the compiler's repository](https://github.com/miri-lang/miri/issues).
    Give the repro, what happens, what should happen, and the compiler commit.
-3. **Then work around it if the game needs to move.** Keep the workaround
-   small, with a comment that names the behaviour it avoids.
+3. **Then write it differently, so the game can move.** Keep the workaround
+   small, and mark it with a comment that says what to do once the language is
+   fixed: `// TODO: rewrite with match when it works in kernels.` Never put a
+   task id or a link to the tracker in it.
 4. **A missing feature is reported too**, as what the game needs to do and why
    today's language cannot, not as a proposed syntax.
 

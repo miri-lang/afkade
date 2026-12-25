@@ -23,20 +23,32 @@ fn drones_make_room_only_when_they_are_too_close()
 
 @test
 fn a_spark_jumps_to_a_drone_within_reach()
-    assert(passes_spark(SPARK_DELAY, SPARK_GAP - 1.0))
+    assert(passes_spark(SPARK_DELAY, SPARK_GAP - 1.0, SPARK_GAP))
 
 @test
 fn a_gap_stops_a_spark()
-    assert(not passes_spark(SPARK_DELAY, SPARK_GAP))
+    assert(not passes_spark(SPARK_DELAY, SPARK_GAP, SPARK_GAP))
 
 @test
 fn an_unlit_drone_passes_nothing()
-    assert(not passes_spark(0.0, 1.0))
+    assert(not passes_spark(0.0, 1.0, SPARK_GAP))
 
 @test
 fn a_burned_out_drone_passes_nothing()
-    assert(not passes_spark(SPARK_SECONDS, 1.0))
+    assert(not passes_spark(SPARK_SECONDS, 1.0, SPARK_GAP))
 
 @test
 fn drones_at_arms_length_can_still_pass_a_spark()
     assert(SEPARATION < SPARK_GAP)
+
+@test
+fn the_nearest_drone_has_the_lowest_sighting()
+    assert(sighting(10.0, 99999) < sighting(11.0, 0))
+
+@test
+fn a_sighting_remembers_the_drone()
+    assert_eq(sighted(sighting(GUN_RANGE, 99999)), 99999)
+
+@test
+fn the_farthest_sighting_fits_a_kernel_number()
+    assert(sighting(GUN_RANGE, SIGHTED_DRONES - 1) < 2147483647)

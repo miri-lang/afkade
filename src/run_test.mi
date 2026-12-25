@@ -2,16 +2,32 @@
 // Copyright (c) Viacheslav Shynkarenko
 
 use system.testing.{assert, assert_eq}
-use local.round
+use local.run
 use local.tuning
 
 @test
-fn the_swarm_never_shrinks_during_a_round()
+fn the_swarm_never_shrinks_during_a_wave()
     var before = 0
     for second in 0..61
-        let now = wanted_drones(second as f32)
+        let now = wanted_drones(3, second as f32)
         assert(now >= before)
         before = now
+
+@test
+fn every_wave_ends_with_its_full_crowd()
+    for wave in 1..WAVES + 1
+        assert_eq(wanted_drones(wave, WAVE_SECONDS), full_crowd(wave))
+
+@test
+fn every_wave_brings_a_larger_crowd()
+    for wave in 1..WAVES
+        assert(full_crowd(wave + 1) > full_crowd(wave))
+
+@test
+fn a_larger_finale_buys_more_upgrades()
+    assert_eq(upgrades_won(0.0), 1)
+    assert_eq(upgrades_won(1000.0), 2)
+    assert_eq(upgrades_won(10000.0), 3)
 
 @test
 fn one_long_chain_beats_the_same_drones_in_short_ones()
@@ -19,10 +35,10 @@ fn one_long_chain_beats_the_same_drones_in_short_ones()
 
 @test
 fn each_tier_starts_at_its_own_length()
-    assert_eq(chain_tier(99.0), 1.0)
-    assert_eq(chain_tier(100.0), 2.0)
-    assert_eq(chain_tier(1000.0), 3.0)
-    assert_eq(chain_tier(10000.0), 4.0)
+    assert_eq(chain_tier(99.0), 1)
+    assert_eq(chain_tier(100.0), 2)
+    assert_eq(chain_tier(1000.0), 3)
+    assert_eq(chain_tier(10000.0), 4)
 
 @test
 fn an_empty_space_gives_no_charge()
@@ -51,9 +67,9 @@ fn easing_never_passes_its_target()
 
 @test
 fn one_drone_costs_less_than_a_plate()
-    assert(battered(ARMOUR, 1.0) > ARMOUR - 1.0)
-    assert(battered(ARMOUR, 1.0) < ARMOUR)
+    assert(worn(ARMOUR, DAMAGE) > ARMOUR - 1.0)
+    assert(worn(ARMOUR, DAMAGE) < ARMOUR)
 
 @test
 fn a_crowd_can_take_all_the_armour_but_not_more()
-    assert_eq(battered(ARMOUR, 1000.0), 0.0)
+    assert_eq(worn(ARMOUR, 1000.0), 0.0)
