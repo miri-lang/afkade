@@ -1,36 +1,71 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) Viacheslav Shynkarenko
 
-// Runs the built game on the GPU without a browser and checks the picture:
+// Plays the built game on the GPU without a browser, from the first press to
+// the start of a second round:
 //
-//   deno run --allow-read --unstable-webgpu tools/smoke.mjs build/site [frames]
+//   deno run --allow-read --unstable-webgpu tools/smoke.mjs build/site [picture.png]
 //
-// Every channel must be a finite number, every pixel opaque, and the picture
-// must not be one flat colour. A kernel that stops on a fault fails the run.
+// The pilot is blind. It flies in wide circles and lights the crowd whenever the
+// charge is full, which is enough to gather a chain. A kernel that stops on a
+// fault fails the run. With a second argument it saves the picture of a chain.
 
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { writeFileSync } from "node:fs";
 import process from "node:process";
-import { pathToFileURL } from "node:url";
+import { openStage, PHASE, png } from "./stage.mjs";
 
-const site = resolve(process.argv[2] ?? "build/site");
-const frames = Number(process.argv[3] ?? 3);
+const STEP = 1 / 60;
+const LONGEST_ROUND = 90 / STEP;
 
-const { runHeadless } = await import(pathToFileURL(`${site}/miri-gpu.js`).href);
-const manifest = JSON.parse(readFileSync(`${site}/afkade.json`, "utf8"));
-const { values } = await runHeadless(manifest, { frames });
+// The spark of a full charge lights some 200 drones by itself. A longer chain
+// shows that it went on from drone to drone.
+const JUMPED = 350;
 
-const { width, height } = manifest.canvas;
-const problems = [];
-if (values.length !== width * height * 4) {
-  problems.push(`expected ${width}x${height} RGBA pixels, got ${values.length} values`);
-}
-if (!values.every(Number.isFinite)) problems.push("a channel is not a finite number");
-if (values.some((value, i) => i % 4 === 3 && value !== 1)) problems.push("a pixel is not opaque");
-if (values.every((value, i) => value === values[i % 4])) problems.push("the picture is one flat colour");
-
-if (problems.length > 0) {
-  console.error(`smoke: ${problems.join("; ")}`);
+function check(holds, problem) {
+  if (holds) return;
+  console.error(`smoke: ${problem}`);
   process.exit(1);
 }
-console.log(`smoke: ${frames} frames at ${width}x${height}, ok`);
+
+const stage = await openStage(process.argv[2] ?? "build/site");
+const { width, height } = stage;
+
+async function frames(count) {
+  for (let i = 0; i < count; i++) stage.frame(STEP);
+  await stage.settled();
+}
+
+await frames(3);
+check(stage.board.phase === PHASE.waiting, "the game did not wait for a press");
+stage.press();
+await frames(3);
+check(stage.board.phase === PHASE.flying, "a press did not start a round");
+await frames(30);
+check(stage.board.alive > 0, "a round started without a swarm");
+
+let picture = null;
+let played = 0;
+while (stage.board.phase !== PHASE.over && played < LONGEST_ROUND) {
+  const turn = played * STEP * 0.5;
+  stage.point(width * (0.5 + 0.25 * Math.cos(turn)), height * (0.5 + 0.45 * Math.sin(turn)));
+  if (stage.board.phase === PHASE.flying && stage.board.charge === 1) stage.press();
+  await frames(10);
+  played += 10;
+  if (picture === null && stage.board.chain > 100) picture = await stage.pixels();
+}
+
+const { phase, score, longest } = stage.board;
+check(phase === PHASE.over, "the round never ended");
+check(longest > JUMPED, `the longest chain was ${longest}, not more than ${JUMPED}`);
+check(picture !== null, "no picture of a chain was taken");
+check(score >= longest, `a chain of ${longest} scored only ${score}`);
+check(picture.some((value, i) => value !== picture[i % 3]), "the picture is one flat colour");
+if (process.argv[3]) writeFileSync(process.argv[3], png(width, height, picture));
+
+await frames(90);
+stage.press();
+await frames(3);
+check(stage.board.phase === PHASE.flying && stage.board.score === 0, "a press did not start a second round");
+
+console.log(`smoke: a ${Math.round(played * STEP)} s round at ${width}x${height}, longest chain ${longest}, ok`);
+process.exit(0);

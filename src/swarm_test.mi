@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) Viacheslav Shynkarenko
+
+use system.testing.{assert, assert_eq}
+use local.swarm
+use local.tuning
+
+@test
+fn chance_stays_between_zero_and_one()
+    for who in 0..1000
+        let drawn = chance(who, 3)
+        assert(drawn >= 0.0 and drawn <= 1.0)
+
+@test
+fn chance_is_the_same_every_time()
+    assert_eq(chance(7, 42), chance(7, 42))
+
+@test
+fn drones_make_room_only_when_they_are_too_close()
+    assert(elbow_room(SEPARATION * 0.5) > 0.0)
+    assert_eq(elbow_room(SEPARATION), 0.0)
+    assert_eq(elbow_room(SEPARATION * 3.0), 0.0)
+
+@test
+fn a_spark_jumps_to_a_drone_within_reach()
+    assert(passes_spark(SPARK_DELAY, SPARK_GAP - 1.0))
+
+@test
+fn a_gap_stops_a_spark()
+    assert(not passes_spark(SPARK_DELAY, SPARK_GAP))
+
+@test
+fn an_unlit_drone_passes_nothing()
+    assert(not passes_spark(0.0, 1.0))
+
+@test
+fn a_burned_out_drone_passes_nothing()
+    assert(not passes_spark(SPARK_SECONDS, 1.0))
+
+@test
+fn drones_at_arms_length_can_still_pass_a_spark()
+    assert(SEPARATION < SPARK_GAP)

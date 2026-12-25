@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) Viacheslav Shynkarenko
+
+use system.testing.{assert, assert_eq}
+use local.round
+use local.tuning
+
+@test
+fn the_swarm_never_shrinks_during_a_round()
+    var before = 0
+    for second in 0..61
+        let now = wanted_drones(second as f32)
+        assert(now >= before)
+        before = now
+
+@test
+fn one_long_chain_beats_the_same_drones_in_short_ones()
+    assert(chain_points(1000.0) > 10.0 * chain_points(100.0))
+
+@test
+fn each_tier_starts_at_its_own_length()
+    assert_eq(chain_tier(99.0), 1.0)
+    assert_eq(chain_tier(100.0), 2.0)
+    assert_eq(chain_tier(1000.0), 3.0)
+    assert_eq(chain_tier(10000.0), 4.0)
+
+@test
+fn an_empty_space_gives_no_charge()
+    assert_eq(charged(0.25, 0.0, 1.0), 0.25)
+
+@test
+fn a_crowd_charges_faster_than_a_few()
+    assert(charged(0.0, 50.0, 0.1) > charged(0.0, 5.0, 0.1))
+
+@test
+fn charge_stops_when_it_is_full()
+    assert_eq(charged(0.9, 100000.0, 1.0), 1.0)
+
+@test
+fn a_far_pointer_asks_for_full_speed_and_no_more()
+    assert_eq(throttle(600.0, 600.0), PLAYER_SPEED)
+    assert_eq(throttle(-900.0, 900.0), -PLAYER_SPEED)
+
+@test
+fn a_close_pointer_asks_for_less()
+    assert(throttle(20.0, 20.0) < PLAYER_SPEED * 0.5)
+
+@test
+fn easing_never_passes_its_target()
+    assert_eq(eased(0.0, 10.0, 100.0, 1.0), 10.0)
+
+@test
+fn one_drone_costs_less_than_a_plate()
+    assert(battered(ARMOUR, 1.0) > ARMOUR - 1.0)
+    assert(battered(ARMOUR, 1.0) < ARMOUR)
+
+@test
+fn a_crowd_can_take_all_the_armour_but_not_more()
+    assert_eq(battered(ARMOUR, 1000.0), 0.0)

@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) Viacheslav Shynkarenko
+
+use system.math
+use system.testing.{assert, assert_eq}
+use local.arena
+use local.tuning
+
+@test
+fn a_cell_is_wide_enough_for_a_spark_to_reach_only_the_next_one()
+    assert(CELL_SIZE >= SPARK_GAP)
+
+@test
+fn the_grid_covers_the_arena_exactly()
+    assert_eq(CELLS_ACROSS as f32 * CELL_SIZE, ARENA_WIDTH)
+    assert_eq(CELLS_DOWN as f32 * CELL_SIZE, ARENA_HEIGHT)
+
+@test
+fn positions_on_the_far_edge_stay_in_the_grid()
+    assert_eq(cell_column(ARENA_WIDTH), CELLS_ACROSS - 1)
+    assert_eq(cell_row(ARENA_HEIGHT), CELLS_DOWN - 1)
+    assert_eq(cell_column(-5.0), 0)
+
+@test
+fn the_camera_position_is_the_middle_of_the_screen()
+    assert_eq(on_screen(700.0, 700.0, 0.5, SCREEN_WIDTH), 640.0)
+
+@test
+fn a_pixel_leads_back_to_the_position_drawn_there()
+    let pixel = on_screen(900.0, 700.0, 0.25, SCREEN_HEIGHT)
+    assert(abs(in_arena(pixel, 700.0, 0.25, SCREEN_HEIGHT) - 900.0) < 0.01)
+
+@test
+fn the_wide_view_fits_the_whole_arena()
+    assert(on_screen(0.0, ARENA_WIDTH * 0.5, WIDE_ZOOM, SCREEN_WIDTH) >= 0.0)
+    assert(on_screen(0.0, ARENA_HEIGHT * 0.5, WIDE_ZOOM, SCREEN_HEIGHT) >= 0.0)

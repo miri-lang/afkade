@@ -4,50 +4,57 @@
 
 [![CI](https://github.com/miri-lang/afkade/actions/workflows/ci.yml/badge.svg)](https://github.com/miri-lang/afkade/actions/workflows/ci.yml)
 
-Afkade is a browser game in the making. The plan is a short, solo survival
-round against a horde, where every enemy, projectile, collision and pixel is
-computed by [Miri](https://miri-lang.org) kernels on state that stays on the
-GPU. There is nothing to install: it runs in a browser with WebGPU.
+Afkade is a browser game in the making. Thousands of drones chase you, and
+where you fly decides how tightly they pack. Stay close to them to build up
+charge, then press: a spark jumps from drone to drone until it meets a gap. You
+have 60 seconds. The bigger the crowd you dare to gather, the more it is worth.
 
-**Status: just started.** What is here today is the ground the game is built
-on: an empty arena lit by a lamp that follows your pointer, and the build,
-tests and checks around it. There is no game to play yet.
+Every drone, collision, spark and pixel is computed by
+[Miri](https://miri-lang.org) kernels on state that stays on the GPU. There is
+nothing to install: it runs in a browser with WebGPU.
+
+**Status: a prototype made of dots.** A full round can be played. It has no art
+and no sound yet, and it is steered with the pointer only.
 
 ## What the code looks like
 
 Miri is a statically typed, natively compiled programming language with
-first-class GPU programming. This is the heart of
-[`src/afkade.mi`](src/afkade.mi), which draws the arena:
+first-class GPU programming. This is how [`src/afkade.mi`](src/afkade.mi) finds
+out which drones are near each other, on every frame:
 
 ```miri
-gpu var paint = Array<f32, PIXELS * CHANNELS>()
+gpu var first = Array<Atomic<i32>, CELLS>()
+gpu var next = Array<i32, DRONES>()
 
 gpu frame
-    forall pixel in 0..PIXELS
-        let x = pixel % WIDTH
-        let y = pixel / WIDTH
-        // The lamp waits in the middle until the pointer arrives.
-        let lamp_x = frame.mouse_x if frame.hovering else 0.5
-        let lamp_y = frame.mouse_y if frame.hovering else 0.5
-        let dx = x as f32 - lamp_x * WIDTH as f32
-        let dy = y as f32 - lamp_y * HEIGHT as f32
-        let lamp = falloff(sqrt(dx * dx + dy * dy), LAMP_RADIUS)
-        ...
+    forall cell in 0..CELLS
+        atomic_exchange(first, cell, NOBODY as i32)
+
+    forall i in 0..DRONES
+        let at = i * DRONE_FIELDS
+        next[i] = NOBODY as i32
+        if drone_a[at + BURN] >= 0.0
+            let cell = cell_row(drone_a[at + Y]) * CELLS_ACROSS + cell_column(drone_a[at + X])
+            next[i] = atomic_exchange(first, cell, i as i32)
 ```
 
-`gpu var` puts the picture in GPU memory. `gpu frame` runs its body on every
-display frame, and `forall` gives each pixel a thread of its own. There is no
-shader file and no copying between processor and GPU to write: the compiler
-derives both from this source.
+`gpu var` puts an array in GPU memory. `gpu frame` runs its body on every
+display frame, and `forall` gives each drone a thread of its own. All of them
+add themselves to the list of their grid cell at the same time, and the atomic
+exchange keeps every list whole. There is no shader file and no copying between
+processor and GPU to write: the compiler derives both from this source.
 
-`falloff` is an ordinary function in [`src/light.mi`](src/light.mi). The
-kernel calls it on the GPU, and [its tests](src/light_test.mi) call the same
-function on the CPU:
+The rules are ordinary functions, such as this one in
+[`src/swarm.mi`](src/swarm.mi). The kernel calls it on the GPU, and
+[its tests](src/swarm_test.mi) call the same function on the CPU:
 
 ```miri
+fn passes_spark(burning f32, distance f32) bool
+    burning >= SPARK_DELAY and burning < SPARK_SECONDS and distance < SPARK_GAP
+
 @test
-fn a_light_is_brightest_at_its_centre()
-    assert_eq(falloff(0.0, 100.0), 1.0)
+fn a_gap_stops_a_spark()
+    assert(not passes_spark(SPARK_DELAY, SPARK_GAP))
 ```
 
 ## Run it
@@ -77,13 +84,13 @@ make serve                  # http://localhost:8000
 | `make gate` | Everything below except `serve`. Run it before a commit. |
 | `make check` | Formatting, errors and warnings. |
 | `make test` | The tests, on the CPU. |
-| `make smoke` | Builds the game, runs it on the GPU without a browser and checks the picture. Needs [Deno](https://deno.com). |
+| `make smoke` | Builds the game and plays a round on the GPU without a browser. Needs [Deno](https://deno.com). |
 | `make serve` | Builds the site and serves it locally. |
 
 ```
 src/        the game, in Miri
-web/        the page around it: canvas, messages, styling
-tools/      the headless picture check
+web/        the page around it: canvas, score, messages, styling
+tools/      the player for the smoke check
 ```
 
 The rule that keeps this a Miri program: simulation, collision, spawning and

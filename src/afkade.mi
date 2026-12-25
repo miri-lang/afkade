@@ -1,44 +1,434 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) Viacheslav Shynkarenko
 
-// Afkade in Miri: an empty arena, lit by a lamp that follows the pointer.
+// Afkade in Miri: gather the swarm, then light it up.
 //
-// `paint` lives on the GPU and never visits the CPU. The kernel at the top
-// level runs once and clears it. The kernel in `gpu frame` runs on every
-// display frame, one thread per pixel, and the browser shows what it wrote.
+// Everything here lives on the GPU. The kernels at the top level run once. The
+// ones in `gpu frame` run in order on every display frame:
+//
+//   1. round    one thread: input, the player, charge, armour, clock and score
+//   2. clear    empty the grid and the picture's drone layers
+//   3. insert   put every living drone into the list of its grid cell
+//   4. swarm    move every drone, pass sparks on, count what the round needs
+//   5. splat    draw the drones into the layers
+//   6. paint    one thread per pixel: floor, drones, player
+//
+// `round` and `drone` come in pairs. A frame reads `_a` and writes `_b`, and the
+// two trade places before the next frame. The page reads `board`, nothing else.
 
 use system.collections.array
+use system.gpu.atomic
 use system.math
+use local.arena
 use local.light
+use local.round
+use local.swarm
+use local.tuning
 
-const WIDTH = 1280
-const HEIGHT = 720
-const PIXELS = WIDTH * HEIGHT
+// These three size buffers. The web build only knows a buffer's size when its
+// constant is written in this file, so they are not in `tuning` and `arena`.
+const DRONES = 100000
+const CELLS = 320 * 180
+const PIXELS = 1280 * 720
+
 const CHANNELS = 4
 
-const TILE = 40
-const LAMP_RADIUS = 420.0
+// The fields of `round`.
+const PHASE = 0
+const CLOCK = 1
+const STEP = 2
+const TICK = 3
+const STARTING = 4
+const PLAYER_X = 5
+const PLAYER_Y = 6
+const PLAYER_VX = 7
+const PLAYER_VY = 8
+const PLATES = 9
+const SAFE = 10
+const CHARGE = 11
+const SPARK = 12
+const CHAIN = 13
+const LONGEST = 14
+const SCORE = 15
+const HELD = 16
+const CAMERA_X = 17
+const CAMERA_Y = 18
+const ZOOM = 19
+const ROUND_FIELDS = 20
 
+// The values of `PHASE`.
+const WAITING = 0.0
+const FLYING = 1.0
+const FINALE = 2.0
+const OVER = 3.0
+
+// The fields of one drone. `BURN` is the seconds since it was lit: 0 before
+// that, and `GONE` for a place in the swarm that is empty.
+const X = 0
+const Y = 1
+const VX = 2
+const VY = 3
+const BURN = 4
+const DRONE_FIELDS = 5
+const GONE = -1.0
+
+// What the swarm counts for the next frame's round.
+const TOUCHING = 0
+const NEAR = 1
+const BURNING = 2
+const LIT = 3
+const ALIVE = 4
+const TALLIES = 5
+
+const NOBODY = -1
+
+// A layer holds whole numbers, so light is counted in these parts of one.
+const LIGHT_PARTS = 1000.0
+
+gpu var round_a = Array<f32, ROUND_FIELDS>()
+gpu var round_b = Array<f32, ROUND_FIELDS>()
+gpu var drone_a = Array<f32, DRONES * DRONE_FIELDS>()
+gpu var drone_b = Array<f32, DRONES * DRONE_FIELDS>()
+gpu var tally = Array<Atomic<i32>, TALLIES>()
+
+// The first drone in each cell, and for each drone the next one in its cell.
+gpu var first = Array<Atomic<i32>, CELLS>()
+gpu var next = Array<i32, DRONES>()
+
+gpu var bodies = Array<Atomic<i32>, PIXELS>()
+gpu var embers = Array<Atomic<i32>, PIXELS>()
 gpu var paint = Array<f32, PIXELS * CHANNELS>()
 
-forall x, y in 0..WIDTH, 0..HEIGHT
-    paint[(y * WIDTH + x) * CHANNELS + 3] = 1.0
+// For the page: phase, seconds, score, chain, longest chain, plates, charge,
+// drones alive.
+gpu var board = Array<f32, 8>()
+
+forall x, y in 0..SCREEN_WIDTH, 0..SCREEN_HEIGHT
+    paint[(y * SCREEN_WIDTH + x) * CHANNELS + 3] = 1.0
+
+// Before the first round a small swarm drifts over the arena.
+forall i in 0..DRONES
+    let at = i * DRONE_FIELDS
+    drone_a[at + X] = chance(i, 0) * ARENA_WIDTH
+    drone_a[at + Y] = chance(i, 1) * ARENA_HEIGHT
+    drone_a[at + BURN] = GONE if i >= wanted_drones(ROUND_SECONDS * 0.5) else 0.0
+
+forall i in 0..1
+    round_a[PLAYER_X] = ARENA_WIDTH * 0.5
+    round_a[PLAYER_Y] = ARENA_HEIGHT * 0.5
+    round_a[CAMERA_X] = ARENA_WIDTH * 0.5
+    round_a[CAMERA_Y] = ARENA_HEIGHT * 0.5
+    round_a[ZOOM] = CLOSE_ZOOM
 
 gpu frame
+    // 1. Round.
+    forall i in 0..1
+        let touching = atomic_exchange(tally, TOUCHING, 0 as i32) as f32
+        let near = atomic_exchange(tally, NEAR, 0 as i32) as f32
+        let burning = atomic_exchange(tally, BURNING, 0 as i32)
+        let lit = atomic_exchange(tally, LIT, 0 as i32) as f32
+        let alive = atomic_exchange(tally, ALIVE, 0 as i32) as f32
+
+        let step = min(frame.dt, LONGEST_STEP)
+        let pressed = round_a[HELD] < 0.5 and (frame.mouse_down or frame.clicked)
+        var phase = round_a[PHASE]
+        var clock = round_a[CLOCK] + step
+        var plates = round_a[PLATES]
+        var safe = max(0.0, round_a[SAFE] - step)
+        var charge = round_a[CHARGE]
+        var chain = round_a[CHAIN] + lit
+        var longest = round_a[LONGEST]
+        var score = round_a[SCORE]
+        var spark = 0.0
+        var starting = 0.0
+
+        // A chain counts once its last drone has burned out.
+        if chain > 0.0 and burning == 0
+            score += chain_points(chain) * (2.0 if phase == FINALE else 1.0)
+            longest = max(longest, chain)
+            chain = 0.0
+
+        if phase == FLYING
+            charge = charged(charge, near, step)
+            if pressed
+                spark = charge * SPARK_REACH
+                charge = 0.0
+            let left = battered(plates, touching)
+            if ceil(left) < ceil(plates): safe = SAFE_SECONDS
+            plates = left
+            if plates <= 0.0
+                phase = OVER
+                clock = 0.0
+            else if clock >= ROUND_SECONDS
+                phase = FINALE
+                clock = 0.0
+                spark = FINALE_REACH
+        else if phase == FINALE
+            if clock > FINALE_SECONDS and burning == 0 and chain == 0.0
+                phase = OVER
+                clock = 0.0
+        else if pressed and (phase == WAITING or clock > RETRY_SECONDS)
+            phase = FLYING
+            starting = 1.0
+            clock = 0.0
+            plates = ARMOUR
+            safe = SAFE_SECONDS
+            charge = 0.0
+            chain = 0.0
+            longest = 0.0
+            score = 0.0
+
+        // The player flies toward the pointer, which is measured from the middle
+        // of the screen because the camera keeps the player there.
+        var aim_x = 0.0
+        var aim_y = 0.0
+        if phase == FLYING and frame.hovering
+            let dx = (frame.mouse_x - 0.5) * SCREEN_WIDTH as f32
+            let dy = (frame.mouse_y - 0.5) * SCREEN_HEIGHT as f32
+            let distance = sqrt(dx * dx + dy * dy)
+            aim_x = throttle(dx, distance)
+            aim_y = throttle(dy, distance)
+        let vx = eased(round_a[PLAYER_VX], aim_x, PLAYER_GRIP, step)
+        let vy = eased(round_a[PLAYER_VY], aim_y, PLAYER_GRIP, step)
+        var x = round_a[PLAYER_X] + vx * step
+        var y = round_a[PLAYER_Y] + vy * step
+        var camera_x = x
+        var camera_y = y
+        var zoom f32 = CLOSE_ZOOM
+        if starting > 0.5
+            x = ARENA_WIDTH * 0.5
+            y = ARENA_HEIGHT * 0.5
+            camera_x = x
+            camera_y = y
+        x = clamp(x, PLAYER_RADIUS, ARENA_WIDTH - PLAYER_RADIUS)
+        y = clamp(y, PLAYER_RADIUS, ARENA_HEIGHT - PLAYER_RADIUS)
+        if phase == FINALE or phase == OVER
+            zoom = eased(round_a[ZOOM], WIDE_ZOOM, CAMERA_GRIP, step)
+            camera_x = eased(round_a[CAMERA_X], ARENA_WIDTH * 0.5, CAMERA_GRIP, step)
+            camera_y = eased(round_a[CAMERA_Y], ARENA_HEIGHT * 0.5, CAMERA_GRIP, step)
+
+        round_b[PHASE] = phase
+        round_b[CLOCK] = clock
+        round_b[STEP] = step
+        round_b[TICK] = round_a[TICK] + 1.0
+        round_b[STARTING] = starting
+        round_b[PLAYER_X] = x
+        round_b[PLAYER_Y] = y
+        round_b[PLAYER_VX] = vx
+        round_b[PLAYER_VY] = vy
+        round_b[PLATES] = plates
+        round_b[SAFE] = safe
+        round_b[CHARGE] = charge
+        round_b[SPARK] = spark
+        round_b[CHAIN] = chain
+        round_b[LONGEST] = longest
+        round_b[SCORE] = score
+        round_b[HELD] = 1.0 if frame.mouse_down else 0.0
+        round_b[CAMERA_X] = camera_x
+        round_b[CAMERA_Y] = camera_y
+        round_b[ZOOM] = zoom
+
+        board[0] = phase
+        board[1] = clock
+        board[2] = score
+        board[3] = chain
+        board[4] = longest
+        board[5] = plates
+        board[6] = charge
+        board[7] = alive
+
+    // 2. Clear.
+    forall cell in 0..CELLS
+        atomic_exchange(first, cell, NOBODY as i32)
     forall pixel in 0..PIXELS
-        let x = pixel % WIDTH
-        let y = pixel / WIDTH
-        // The lamp waits in the middle until the pointer arrives.
-        let lamp_x = frame.mouse_x if frame.hovering else 0.5
-        let lamp_y = frame.mouse_y if frame.hovering else 0.5
-        let dx = x as f32 - lamp_x * WIDTH as f32
-        let dy = y as f32 - lamp_y * HEIGHT as f32
-        let lamp = falloff(sqrt(dx * dx + dy * dy), LAMP_RADIUS)
-        let line = max(grid_line(x, TILE), grid_line(y, TILE))
-        let glow = lamp * (0.25 + 0.75 * line)
+        atomic_exchange(bodies, pixel, 0 as i32)
+        atomic_exchange(embers, pixel, 0 as i32)
+
+    // 3. Insert.
+    forall i in 0..DRONES
+        let at = i * DRONE_FIELDS
+        next[i] = NOBODY as i32
+        if drone_a[at + BURN] >= 0.0
+            let cell = cell_row(drone_a[at + Y]) * CELLS_ACROSS + cell_column(drone_a[at + X])
+            next[i] = atomic_exchange(first, cell, i as i32)
+
+    // 4. Swarm.
+    forall i in 0..DRONES
+        let at = i * DRONE_FIELDS
+        let phase = round_b[PHASE]
+        let step = round_b[STEP]
+        let draw = round_b[TICK] as int * 3
+        let player_x = round_b[PLAYER_X]
+        let player_y = round_b[PLAYER_Y]
+        let wanted = wanted_drones(round_b[CLOCK])
+        var x = drone_a[at + X]
+        var y = drone_a[at + Y]
+        var vx = drone_a[at + VX]
+        var vy = drone_a[at + VY]
+        var burn = drone_a[at + BURN]
+
+        var push_x = 0.0
+        var push_y = 0.0
+        var caught = false
+        let column = cell_column(x)
+        let row = cell_row(y)
+        // Only an unlit drone looks around. The others get no rows to walk, not an
+        // `if` around the loop: a loop inside an `if` makes a kernel skip the code
+        // after that `if` on the threads that did not enter it.
+        let last_row = min(CELLS_DOWN, row + 2) if burn == 0.0 else 0
+        for near_row in max(0, row - 1)..last_row
+            for near_column in max(0, column - 1)..min(CELLS_ACROSS, column + 2)
+                var other = first[near_row * CELLS_ACROSS + near_column] as int
+                while other != NOBODY
+                    if other != i
+                        let theirs = other * DRONE_FIELDS
+                        let dx = x - drone_a[theirs + X]
+                        let dy = y - drone_a[theirs + Y]
+                        let distance = sqrt(dx * dx + dy * dy)
+                        if passes_spark(drone_a[theirs + BURN], distance): caught = true
+                        let room = elbow_room(distance) / max(distance, 0.01)
+                        push_x += dx * room
+                        push_y += dy * room
+                    other = next[other] as int
+
+        if round_b[STARTING] > 0.5
+            // A new round: a new swarm, with room around the player.
+            x = chance(i, draw) * ARENA_WIDTH
+            y = chance(i, draw + 1) * ARENA_HEIGHT
+            vx = 0.0
+            vy = 0.0
+            let dx = x - player_x
+            let dy = y - player_y
+            let crowded = dx * dx + dy * dy < START_CLEARING * START_CLEARING
+            burn = GONE if i >= wanted or crowded else 0.0
+        else if burn == GONE
+            if phase == FLYING and i < wanted and chance(i, draw) < RETURN_RATE * step
+                let angle = chance(i, draw + 1) * 2.0 * PI as f32
+                let distance = mix(RETURN_NEAREST, RETURN_FARTHEST, chance(i, draw + 2))
+                x = player_x + cos(angle) * distance
+                y = player_y + sin(angle) * distance
+                vx = 0.0
+                vy = 0.0
+                if x >= 0.0 and x <= ARENA_WIDTH and y >= 0.0 and y <= ARENA_HEIGHT: burn = 0.0
+        else if burn > 0.0
+            burn += step
+            if burn > BURN_SECONDS: burn = GONE
+        else
+            let dx = player_x - x
+            let dy = player_y - y
+            let distance = max(sqrt(dx * dx + dy * dy), 0.01)
+
+            // Far away a drone drifts its own way. Once it notices the player it
+            // gives chase, and a hit on the player throws it back.
+            let temper = chance(i, 2)
+            var aim_x = cos(temper * 2.0 * PI as f32) * DRIFT_SPEED
+            var aim_y = sin(temper * 2.0 * PI as f32) * DRIFT_SPEED
+            if phase == FLYING and distance < NOTICE_RADIUS
+                var speed = mix(SLOWEST, FASTEST, temper)
+                let shocked = round_b[SAFE] > SAFE_SECONDS - SHOCK_SECONDS
+                if shocked and distance < SHOCK_RADIUS: speed = -SHOCK_SPEED
+                aim_x = dx / distance * speed
+                aim_y = dy / distance * speed
+            vx = eased(vx, aim_x, DRONE_GRIP, step)
+            vy = eased(vy, aim_y, DRONE_GRIP, step)
+
+            // The finale holds its breath: the crowd stays as it was gathered.
+            if phase != FINALE
+                x += vx * step + clamp(push_x, -LONGEST_PUSH, LONGEST_PUSH)
+                y += vy * step + clamp(push_y, -LONGEST_PUSH, LONGEST_PUSH)
+                x = clamp(x, 0.0, ARENA_WIDTH)
+                y = clamp(y, 0.0, ARENA_HEIGHT)
+
+            if caught or distance < round_b[SPARK]
+                burn = 0.0001
+                atomic_add(tally, LIT, 1 as i32)
+            // A drone breaks on the hull, and hurts it unless the player is safe.
+            if phase == FLYING and distance < TOUCH_RADIUS and round_b[SAFE] <= 0.0
+                burn = GONE
+                atomic_add(tally, TOUCHING, 1 as i32)
+            if distance < CHARGE_RADIUS: atomic_add(tally, NEAR, 1 as i32)
+
+        if burn > 0.0: atomic_add(tally, BURNING, 1 as i32)
+        if burn != GONE: atomic_add(tally, ALIVE, 1 as i32)
+        drone_b[at + X] = x
+        drone_b[at + Y] = y
+        drone_b[at + VX] = vx
+        drone_b[at + VY] = vy
+        drone_b[at + BURN] = burn
+
+    // 5. Splat. A lit drone is drawn as light, wider than its body.
+    forall i in 0..DRONES
+        let at = i * DRONE_FIELDS
+        let burn = drone_b[at + BURN]
+        if burn != GONE
+            let zoom = round_b[ZOOM]
+            let x = on_screen(drone_b[at + X], round_b[CAMERA_X], zoom, SCREEN_WIDTH)
+            let y = on_screen(drone_b[at + Y], round_b[CAMERA_Y], zoom, SCREEN_HEIGHT)
+            let heat = 1.0 - burn / BURN_SECONDS
+            let radius = max(1.0, DRONE_RADIUS * zoom * (3.0 if burn > 0.0 else 1.0))
+            let left = max(0, floor(x - radius) as int)
+            let right = min(SCREEN_WIDTH, floor(x + radius) as int + 1)
+            let top = max(0, floor(y - radius) as int)
+            let bottom = min(SCREEN_HEIGHT, floor(y + radius) as int + 1)
+            for row in top..bottom
+                for column in left..right
+                    let dx = column as f32 + 0.5 - x
+                    let dy = row as f32 + 0.5 - y
+                    let light = falloff(sqrt(dx * dx + dy * dy), radius + 0.5)
+                    let parts = (light * LIGHT_PARTS) as int
+                    let pixel = row * SCREEN_WIDTH + column
+                    if burn > 0.0
+                        atomic_add(embers, pixel, (parts as f32 * heat) as i32)
+                    else
+                        atomic_max(bodies, pixel, parts as i32)
+
+    // 6. Paint.
+    forall pixel in 0..PIXELS
+        let zoom = round_b[ZOOM]
+        let x = in_arena((pixel % SCREEN_WIDTH) as f32 + 0.5, round_b[CAMERA_X], zoom, SCREEN_WIDTH)
+        let y = in_arena((pixel / SCREEN_WIDTH) as f32 + 0.5, round_b[CAMERA_Y], zoom, SCREEN_HEIGHT)
+        let dx = x - round_b[PLAYER_X]
+        let dy = y - round_b[PLAYER_Y]
+        let distance = sqrt(dx * dx + dy * dy)
+
+        var red = 0.01
+        var green = 0.01
+        var blue = 0.02
+        if x >= 0.0 and x < ARENA_WIDTH and y >= 0.0 and y < ARENA_HEIGHT
+            let line = max(grid_line(x, FLOOR_TILE, 1.0 / zoom), grid_line(y, FLOOR_TILE, 1.0 / zoom))
+            red = 0.03 + line * 0.03
+            green = 0.03 + line * 0.05
+            blue = 0.07 + line * 0.07
+
+        let body = min(1.0, bodies[pixel] as f32 / LIGHT_PARTS * 2.0)
+        red = mix(red, 0.25, body)
+        green = mix(green, 0.75, body)
+        blue = mix(blue, 0.85, body)
+
+        let ember = embers[pixel] as f32 / LIGHT_PARTS
+        red += ember * 1.4
+        green += ember * 0.7
+        blue += ember * 0.25
+
+        // The player: a disc, an arc for each armour plate, and around it the
+        // reach of the spark the charge would buy right now.
+        if round_b[PHASE] != WAITING
+            let edge = 1.0 / zoom
+            let turn = (atan2(dy, dx) / (2.0 * PI as f32) + 0.5) * ARMOUR
+            let blink = 0.4 if round_b[SAFE] > 0.0 and fract(round_b[SAFE] * 8.0) < 0.5 else 1.0
+            let disc = band(distance, 0.0, PLAYER_RADIUS, edge)
+            let plate = if turn < round_b[PLATES] and fract(turn) > 0.08
+                band(distance, PLAYER_RADIUS + 5.0, 2.5, edge)
+            else
+                0.0
+            let reach = band(distance, round_b[CHARGE] * SPARK_REACH, 1.5, edge) * 0.8
+            let white = max(disc, plate) * blink
+            red = mix(red, 1.0, max(white, reach))
+            green = mix(green, 1.0, max(white, reach * 0.8))
+            blue = mix(blue, 1.0, white)
 
         let base = pixel * CHANNELS
-        paint[base] = 0.03 + glow * 0.15
-        paint[base + 1] = 0.03 + glow * 0.75
-        paint[base + 2] = 0.07 + glow * 0.85
+        paint[base] = red
+        paint[base + 1] = green
+        paint[base + 2] = blue
         paint[base + 3] = 1.0

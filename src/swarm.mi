@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) Viacheslav Shynkarenko
+
+// How one drone behaves toward another, and the chance in the swarm.
+
+use system.math
+use local.tuning
+
+/// A number in 0..1 for drone `who`. The same `draw` always gives the same number.
+fn chance(who int, draw int) f32
+    let mixed = hash_u32(wrapping_add(hash_u32(who as u32), draw as u32))
+    mixed as f32 / 4294967295.0
+
+/// How far a drone moves from another `distance` away to keep its own space.
+fn elbow_room(distance f32) f32
+    max(0.0, SEPARATION - distance) * PUSH
+
+/// Whether a drone lit `burning` seconds ago passes its spark over `distance`.
+/// An unlit drone has burned for 0 seconds and passes nothing.
+fn passes_spark(burning f32, distance f32) bool
+    burning >= SPARK_DELAY and burning < SPARK_SECONDS and distance < SPARK_GAP

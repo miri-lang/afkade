@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) Viacheslav Shynkarenko
+
+// The rules of a round, as functions of numbers: how many drones there are, what
+// a chain is worth, what the crowd does to the charge.
+
+use system.math
+use local.tuning
+
+/// How many drones the arena holds `seconds` into a round.
+fn wanted_drones(seconds f32) int
+    if seconds < SECOND_WAVE_AT: return FIRST_WAVE
+    if seconds < THIRD_WAVE_AT: return SECOND_WAVE
+    if seconds < FLOOD_AT: return THIRD_WAVE
+    FLOOD
+
+/// What each drone of a chain is worth. Longer chains pay more for every drone.
+fn chain_tier(drones f32) f32
+    if drones < 100.0: return 1.0
+    if drones < 1000.0: return 2.0
+    if drones < 10000.0: return 3.0
+    4.0
+
+/// The points for a finished chain of `drones`.
+fn chain_points(drones f32) f32
+    drones * chain_tier(drones)
+
+/// The charge after `step` seconds with `near` drones close by. It ends at 1.
+fn charged(charge f32, near f32, step f32) f32
+    min(1.0, charge + near * CHARGE_PER_DRONE * step)
+
+/// Speed along one axis for a pointer `offset` away from the player, when it is
+/// `distance` away in all: slower close by, never above `PLAYER_SPEED`.
+fn throttle(offset f32, distance f32) f32
+    offset / max(distance, FULL_THROTTLE) * PLAYER_SPEED
+
+/// `current` moved toward `target` over `step` seconds. A larger `grip` gets
+/// there sooner, and no step goes past the target.
+fn eased(current f32, target f32, grip f32, step f32) f32
+    current + (target - current) * min(1.0, grip * step)
+
+/// The armour left after `touching` drones have hit the hull. Never below 0.
+fn battered(plates f32, touching f32) f32
+    max(0.0, plates - touching * DAMAGE)

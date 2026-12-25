@@ -89,10 +89,12 @@ make -j3 gate      # check, test, build, smoke
 - `make check` allows no warnings.
 - `make test` runs the tests on the CPU. One behaviour per test, named as a
   sentence. Every test can fail.
-- `make smoke` runs the built game on this machine's GPU without a browser. It
-  needs Deno. CI has no GPU and skips it, so a green CI run does not cover it.
-- A visual change is also looked at: `make serve`, then a browser. The headless
-  run has no pointer, so nothing that reacts to input is covered by it.
+- `make smoke` plays a round of the built game on this machine's GPU without a
+  browser: a blind pilot starts it, gathers a chain and starts again. It needs
+  Deno. CI has no GPU and skips it, so a green CI run does not cover it. The
+  pilot is usually caught before the finale, so the finale is checked by eye.
+- A visual change is also looked at: `make serve`, then a browser.
+- How a round feels is in `src/tuning.mi`. Change a number there, not in a kernel.
 
 ## 5. When Miri gets in the way
 

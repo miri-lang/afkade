@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) Viacheslav Shynkarenko
+
+// Every number that decides how a round feels, in one place. Distances are in
+// arena units: one unit is one pixel while the camera is close.
+
+// The round.
+const ROUND_SECONDS = 60.0
+const FINALE_SECONDS = 2.0
+const RETRY_SECONDS = 1.0
+// A slow frame is simulated as a shorter one, so nothing jumps through a wall.
+const LONGEST_STEP = 0.034
+
+// The player.
+const PLAYER_SPEED = 430.0
+const PLAYER_GRIP = 9.0
+const FULL_THROTTLE = 200.0
+const PLAYER_RADIUS = 9.0
+const ARMOUR = 3.0
+// One drone against the hull. Losing a whole plate throws the swarm back.
+const DAMAGE = 0.012
+const SAFE_SECONDS = 1.0
+const SHOCK_SECONDS = 0.35
+const SHOCK_RADIUS = 260.0
+const SHOCK_SPEED = 620.0
+
+// Charge, and the spark it buys.
+const CHARGE_RADIUS = 110.0
+const CHARGE_PER_DRONE = 0.006
+const SPARK_REACH = 170.0
+const FINALE_REACH = 320.0
+
+// The swarm, and how it grows during a round.
+const FIRST_WAVE = 5000
+const SECOND_WAVE = 25000
+const THIRD_WAVE = 60000
+const FLOOD = 100000
+const SECOND_WAVE_AT = 10.0
+const THIRD_WAVE_AT = 25.0
+const FLOOD_AT = 45.0
+const DRONE_RADIUS = 3.0
+const TOUCH_RADIUS = 11.0
+const SEPARATION = 8.0
+const PUSH = 0.4
+const LONGEST_PUSH = 4.0
+const NOTICE_RADIUS = 700.0
+const SLOWEST = 90.0
+const FASTEST = 260.0
+const DRIFT_SPEED = 25.0
+const DRONE_GRIP = 1.2
+
+// The chain. A lit drone passes the spark on for a moment, then only burns.
+const SPARK_GAP = 14.0
+const SPARK_DELAY = 0.016
+const SPARK_SECONDS = 0.05
+const BURN_SECONDS = 0.45
+
+// Drones that died come back one by one, out of sight.
+const RETURN_RATE = 0.12
+const RETURN_NEAREST = 800.0
+const RETURN_FARTHEST = 1500.0
+const START_CLEARING = 420.0
+
+// The camera pulls back until the whole arena fits.
+const CLOSE_ZOOM = 1.0
+const WIDE_ZOOM = 0.25
+const CAMERA_GRIP = 2.5

@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) Viacheslav Shynkarenko
+
+// The arena: its size, the grid that finds neighbours in it, and the camera that
+// looks at it.
+
+use system.math
+
+const SCREEN_WIDTH = 1280
+const SCREEN_HEIGHT = 720
+const ARENA_WIDTH = 5120.0
+const ARENA_HEIGHT = 2880.0
+const FLOOR_TILE = 80.0
+
+// A cell is at least as wide as a spark jumps, so everything a drone can reach
+// is in its own cell or one of the eight around it.
+const CELL_SIZE = 16.0
+const CELLS_ACROSS = 320
+const CELLS_DOWN = 180
+
+/// The column of the grid that holds `x`. Outside the arena it is the nearest one.
+fn cell_column(x f32) int
+    clamp(floor(x / CELL_SIZE), 0.0, CELLS_ACROSS as f32 - 1.0) as int
+
+/// The row of the grid that holds `y`. Outside the arena it is the nearest one.
+fn cell_row(y f32) int
+    clamp(floor(y / CELL_SIZE), 0.0, CELLS_DOWN as f32 - 1.0) as int
+
+/// Where the arena position `x` is on a screen `size` pixels long, seen by a
+/// camera at `camera`.
+fn on_screen(x f32, camera f32, zoom f32, size int) f32
+    (x - camera) * zoom + size as f32 * 0.5
+
+/// The arena position under a pixel: `on_screen` the other way round.
+fn in_arena(pixel f32, camera f32, zoom f32, size int) f32
+    (pixel - size as f32 * 0.5) / zoom + camera
