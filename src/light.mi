@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) Viacheslav Shynkarenko
+
+// Light and line shapes for the arena, in Miri. Plain functions of numbers: a
+// kernel calls them for every pixel, and a test calls them on the CPU.
+
+use system.math
+
+/// Brightness at `distance` from a light that reaches `radius`: 1 at its
+/// centre, easing to 0 at the radius and staying there beyond it.
+fn falloff(distance f32, radius f32) f32
+    let near = clamp(1.0 - distance / radius, 0.0, 1.0)
+    near * near
+
+/// Coverage of a grid line at `position`, for lines `spacing` apart and one
+/// unit thick: 1 on a line, 0 between lines.
+fn grid_line(position int, spacing int) f32
+    1.0 if position % spacing == 0 else 0.0

@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (c) Viacheslav Shynkarenko
+#
+#   make gate     everything that must pass before a commit (`-j3` runs it in parallel)
+#   make serve    build the site and serve it on http://localhost:8000
+#
+# The compiler is `miri` on PATH. `make MIRI=path/to/miri`, or a git-ignored
+# local.mk that sets MIRI, uses another one.
+
+MIRI ?= miri
+DENO ?= deno
+PORT ?= 8000
+-include local.mk
+
+SOURCES := $(shell find src -name '*.mi')
+BUNDLE := build/afkade
+SITE := build/site
+
+.PHONY: gate fmt check test build smoke serve skills
+
+gate: check test smoke
+
+fmt:
+	@for file in $(SOURCES); do $(MIRI) fmt $$file || exit 1; done
+
+# Canonical layout, and no errors or warnings.
+check:
+	@for file in $(SOURCES); do \
+		$(MIRI) fmt --check $$file || exit 1; \
+		report=$$($(MIRI) check $$file --format json) || { echo "$$report"; exit 1; }; \
+		echo "$$report" | grep -q '"diagnostics": \[\]' || { echo "$$report"; exit 1; }; \
+	done
+
+test:
+	$(MIRI) test --dir src --verify-mir
+
+build:
+	@mkdir -p $(BUNDLE) $(SITE)
+	$(MIRI) build --release --target web-gpu --out $(BUNDLE) src/afkade.mi
+	cp web/* $(BUNDLE)/miri-gpu.js $(BUNDLE)/afkade.json $(SITE)/
+
+# Needs Deno and a GPU.
+smoke: build
+	$(DENO) run --allow-read --unstable-webgpu tools/smoke.mjs $(SITE)
+
+serve: build
+	python3 -m http.server --bind localhost --directory $(SITE) $(PORT)
+
+# The compiler's own guides for coding agents, matching the compiler in use.
+skills:
+	$(MIRI) skill install --force
+	$(MIRI) skill install --force --agent agents

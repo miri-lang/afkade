@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) Viacheslav Shynkarenko
+
+use system.testing.{assert, assert_eq}
+use local.light
+
+@test
+fn a_light_is_brightest_at_its_centre()
+    assert_eq(falloff(0.0, 100.0), 1.0)
+
+@test
+fn a_light_fades_with_distance()
+    assert(falloff(25.0, 100.0) > falloff(50.0, 100.0))
+
+@test
+fn a_light_ends_at_its_radius()
+    assert_eq(falloff(100.0, 100.0), 0.0)
+    assert_eq(falloff(250.0, 100.0), 0.0)
+
+@test
+fn grid_lines_repeat_at_their_spacing()
+    assert_eq(grid_line(0, 40), 1.0)
+    assert_eq(grid_line(80, 40), 1.0)
+
+@test
+fn there_is_no_line_between_two_lines()
+    assert_eq(grid_line(39, 40), 0.0)
+    assert_eq(grid_line(41, 40), 0.0)

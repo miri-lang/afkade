@@ -1,0 +1,13 @@
+Afkade
+Copyright (c) Viacheslav Shynkarenko
+
+https://github.com/miri-lang/afkade
+
+The code is licensed under the GNU Affero General Public License, version 3 only.
+See LICENSE.
+
+The art, the font Afkade Ink, the logo and the name are not under that licence.
+All rights are reserved. See LICENSES/LicenseRef-Afkade-Art.txt.
+
+A build also holds `miri-gpu.js`, the web driver of the Miri compiler, under Apache-2.0.
+The font Barlow is under the SIL Open Font License 1.1. See web/FONTS.md.

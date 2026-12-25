@@ -1,0 +1,19 @@
+.DS_Store
+
+# Build output: `make build` writes the bundle and the site here.
+/build/
+
+# Per-machine settings, such as where the compiler is.
+/local.mk
+
+# Skill packs installed by `make skills`, and per-machine agent state.
+/.claude/
+/.agents/
+
+# The compiler checkout CI builds inside the workspace.
+/miri/
+
+# Local notes, scratch work and credentials.
+/notes/
+.env
+.env.*

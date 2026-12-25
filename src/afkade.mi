@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) Viacheslav Shynkarenko
+
+// Afkade in Miri: an empty arena, lit by a lamp that follows the pointer.
+//
+// `paint` lives on the GPU and never visits the CPU. The kernel at the top
+// level runs once and clears it. The kernel in `gpu frame` runs on every
+// display frame, one thread per pixel, and the browser shows what it wrote.
+
+use system.collections.array
+use system.math
+use local.light
+
+const WIDTH = 1280
+const HEIGHT = 720
+const PIXELS = WIDTH * HEIGHT
+const CHANNELS = 4
+
+const TILE = 40
+const LAMP_RADIUS = 420.0
+
+gpu var paint = Array<f32, PIXELS * CHANNELS>()
+
+forall x, y in 0..WIDTH, 0..HEIGHT
+    paint[(y * WIDTH + x) * CHANNELS + 3] = 1.0
+
+gpu frame
+    forall pixel in 0..PIXELS
+        let x = pixel % WIDTH
+        let y = pixel / WIDTH
+        // The lamp waits in the middle until the pointer arrives.
+        let lamp_x = frame.mouse_x if frame.hovering else 0.5
+        let lamp_y = frame.mouse_y if frame.hovering else 0.5
+        let dx = x as f32 - lamp_x * WIDTH as f32
+        let dy = y as f32 - lamp_y * HEIGHT as f32
+        let lamp = falloff(sqrt(dx * dx + dy * dy), LAMP_RADIUS)
+        let line = max(grid_line(x, TILE), grid_line(y, TILE))
+        let glow = lamp * (0.25 + 0.75 * line)
+
+        let base = pixel * CHANNELS
+        paint[base] = 0.03 + glow * 0.15
+        paint[base + 1] = 0.03 + glow * 0.75
+        paint[base + 2] = 0.07 + glow * 0.85
+        paint[base + 3] = 1.0

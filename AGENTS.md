@@ -1,0 +1,138 @@
+# Agent guide for Afkade
+
+Afkade is a browser arcade game written in the
+[Miri programming language](https://miri-lang.org). Two things are being made
+here at once: a game people want to play, and an example of what a real Miri
+project looks like. Every file is read as both.
+
+## 1. Before you write any Miri
+
+Miri is not a dialect of a language you already know. Written from memory of
+other languages, it does not compile. The compiler ships its own guides for
+agents, and they match the compiler they came from:
+
+```bash
+make skills        # writes .claude/skills/ and .agents/skills/
+```
+
+- `miri-lang`: syntax, types, the traps, the check, fix and test loop. Read it
+  before any `.mi` file.
+- `miri-gpu`: `forall`, `gpu frame`, residency, atomics, frame inputs. Most of
+  this repository is kernels, so read it too.
+- `miri-testing`: before a test file.
+
+Run `make skills` again whenever the compiler changes. Then ask the compiler
+instead of guessing:
+
+```bash
+miri view --type Array --public                # what can be called on a type
+miri view system.math --outline --public       # what a module offers
+miri explain MER_TYP_002                       # the rule behind a diagnostic
+miri check src/afkade.mi --format json         # errors, with repairs
+miri fix src/afkade.mi --apply --yes           # apply the recorded repairs
+```
+
+The compiler is `miri` on `PATH`, or whatever `local.mk` sets `MIRI` to. Use
+the commit in `.miri-version`; CI does.
+
+## 2. What goes where
+
+| Path | What it holds |
+|---|---|
+| `src/afkade.mi` | The program: device buffers, seed kernels, the `gpu frame` block. |
+| `src/<topic>.mi` | Functions the kernels call, one topic per file, imported with `use local.<topic>`. |
+| `src/<topic>_test.mi` | Their tests. |
+| `web/` | The page around the game. |
+| `tools/` | Scripts the gate runs. |
+| `build/` | Output. Never committed. |
+
+**The boundary.** Simulation, collision, spawning and rendering are Miri,
+always. The page may hold menus, audio, the score display and calls to a
+leaderboard. When Miri cannot do something the game needs, that is a finding
+(§5), never a reason to move the work into JavaScript.
+
+**No engine.** Write what this game needs. Something reusable leaves as a
+kernel or a function, not as a framework layer.
+
+## 3. Writing Miri well
+
+- The code is what a fluent author would write: minimal, and obvious to read.
+- Full words for names: `lamp_radius`, not `lr`. `x`, `y`, `dx`, `dy` are fine.
+  `snake_case` for functions and variables, `UpperCamelCase` for types,
+  `SCREAMING_SNAKE_CASE` for constants.
+- A number with a meaning is a named constant.
+- Keep arithmetic that can be wrong in plain functions, where a CPU test can
+  reach it. Keep kernels thin around them.
+- Inside `gpu frame` every `forall` is one-dimensional: derive `x` and `y` from
+  the index.
+- Device buffers hold 32-bit numbers. `bool` and 64-bit elements do not run on
+  the web.
+- Every source file, in any language, opens with the two lines the others carry:
+  the SPDX licence and the copyright. A Miri file with something to explain says
+  it in a comment below them and above its `use` lines: what it does, which
+  buffers and passes it has.
+- A comment says why, never what the next line does. No banners, no commented
+  out code.
+- A function meant to be called from another file has a `///` contract.
+
+**Show only what was measured.** A number on the screen, in the README or on
+the page (entities, frame time, frame rate) comes from a measurement on named
+hardware. A goal is called a goal.
+
+## 4. The gate
+
+```bash
+make fmt           # canonical layout
+make -j3 gate      # check, test, build, smoke
+```
+
+- `make check` allows no warnings.
+- `make test` runs the tests on the CPU. One behaviour per test, named as a
+  sentence. Every test can fail.
+- `make smoke` runs the built game on this machine's GPU without a browser. It
+  needs Deno. CI has no GPU and skips it, so a green CI run does not cover it.
+- A visual change is also looked at: `make serve`, then a browser. The headless
+  run has no pointer, so nothing that reacts to input is covered by it.
+
+## 5. When Miri gets in the way
+
+The game is also a test of the language. A natural program that is refused,
+crashes, hangs or gives a wrong answer is a finding, and it is worth more than
+the feature it interrupted.
+
+1. **Make sure it is the compiler.** Reduce it to a few lines that fail on
+   their own, outside this repository.
+2. **Report it before working around it**, in the same session, in the
+   maintainer's task tracker. Without access to that, open an issue on
+   [the compiler's repository](https://github.com/miri-lang/miri/issues).
+   Give the repro, what happens, what should happen, and the compiler commit.
+3. **Then work around it if the game needs to move.** Keep the workaround
+   small, with a comment that names the behaviour it avoids.
+4. **A missing feature is reported too**, as what the game needs to do and why
+   today's language cannot, not as a proposed syntax.
+
+## 6. Planning and landing
+
+Work is planned in the maintainer's task tracker. There is no roadmap, plan or
+TODO file here, and none is to be created. Task ids and planning vocabulary do
+not appear in files or commit messages.
+
+1. The gate is green.
+2. Stage the files you touched by name. Never `git add -A` or `git add .`.
+3. Read `git diff --cached --stat` and account for every file.
+4. Commit with an emoji and a conventional prefix, and a body that says why
+   where the subject does not: `✨ feat:`, `🐛 fix:`, `📋 docs:`, `🔧 chore:`.
+
+Moving `.miri-version` to a newer compiler is a commit of its own, with the
+gate run on that compiler.
+
+## 7. This repository is public
+
+Everything tracked is published the moment it is pushed.
+
+- No credentials, account names, hosting or database details. How the site is
+  deployed is not described here.
+- No agent transcripts, session logs or tool output.
+- No absolute paths under a home directory.
+- No comparisons with other languages by name.
+- Art and sound are committed only with their origin and licence recorded.

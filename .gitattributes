@@ -1,0 +1,2 @@
+# The language statistics describe the game, not the scripts that check it.
+tools/** linguist-detectable=false

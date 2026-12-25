@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (c) Viacheslav Shynkarenko
+
+name: CI
+
+# The game is built with the compiler commit named in `.miri-version`, so a
+# checkout builds the same way tomorrow. Moving to a newer compiler is a commit.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read the compiler version
+        id: miri
+        run: echo "sha=$(cat .miri-version)" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the compiler
+        uses: actions/checkout@v4
+        with:
+          repository: miri-lang/miri
+          ref: ${{ steps.miri.outputs.sha }}
+          path: miri
+
+      - name: Set up the build toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache build dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            miri -> target
+            miri/src/runtime/core -> target
+            miri/src/runtime/gpu -> target
+
+      # The compiler finds its standard library and runtimes beside its own
+      # binary, so it is used from where it was built.
+      - name: Build the compiler
+        run: make -C miri release
+
+      # The hosted runner has no GPU, so `make smoke` is left to a local run.
+      - name: Check, test and build the game
+        run: make check test build MIRI="$GITHUB_WORKSPACE/miri/target/release/miri"

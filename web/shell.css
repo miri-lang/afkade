@@ -1,0 +1,31 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Copyright (c) Viacheslav Shynkarenko */
+
+html, body {
+  height: 100%;
+  margin: 0;
+  background: #07070f;
+  color: #dfe6f5;
+  font: 1rem/1.5 system-ui, sans-serif;
+}
+
+main {
+  display: grid;
+  height: 100%;
+  place-items: center;
+}
+
+canvas {
+  width: min(100vw, 100vh * 16 / 9);
+  aspect-ratio: 16 / 9;
+  touch-action: none;
+}
+
+canvas[hidden] {
+  display: none;
+}
+
+#notice {
+  max-width: 32rem;
+  padding: 1rem;
+}
