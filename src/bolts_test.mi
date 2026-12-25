@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) Viacheslav Shynkarenko
+
+use system.testing.{assert, assert_eq}
+use local.bolts
+use local.tuning
+
+@test
+fn a_trunk_goes_on_more_often_than_a_new_one_starts()
+    assert(bolt_share(BOLT_TRUNK) > bolt_share(BOLT_TWIG))
+    assert(bolt_share(0.0) > 0.0)
+
+@test
+fn a_drone_that_does_not_burn_has_no_bolt()
+    assert_eq(bolt_light(BOLT_TRUNK, 0.0), 0.0)
+    assert_eq(bolt_light(0.0, 0.1), 0.0)
+
+@test
+fn a_twig_is_gone_while_the_trunk_still_burns()
+    assert_eq(bolt_light(BOLT_TWIG, TWIG_SECONDS), 0.0)
+    assert(bolt_light(BOLT_TRUNK, TWIG_SECONDS) > 0.0)
+
+@test
+fn both_ends_of_a_bolt_lie_on_the_line()
+    assert_eq(bolt_kink(7, 0, 5, 1), 0.0)
+    assert_eq(bolt_kink(7, 5, 5, 1), 0.0)
+
+@test
+fn a_bolt_takes_a_new_form()
+    assert(bolt_kink(7, 2, 5, 1) != bolt_kink(7, 2, 5, 2))
+
+@test
+fn a_flame_flares_up_and_burns_down()
+    assert(flame(0.001) > flame(FLARE_SECONDS))
+    assert(flame(FLARE_SECONDS) > 0.0)
+    assert_eq(flame(BURN_SECONDS), 0.0)

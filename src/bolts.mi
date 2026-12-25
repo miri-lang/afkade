@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) Viacheslav Shynkarenko
+
+// The fire and the lightning in a chain: how a lit drone burns, which drones carry a
+// bolt on, and the shape of a bolt.
+
+use system.math
+use local.swarm
+use local.tuning
+
+/// How bright a drone burns, `burning` seconds after it was lit: a flare, and then a
+/// weak glow, so bolts show behind the edge of a chain.
+fn flame(burning f32) f32
+    let flare = max(0.0, 1.0 - burning / FLARE_SECONDS)
+    flare * FLARE + max(0.0, 1.0 - burning / BURN_SECONDS) * AFTERGLOW
+
+/// The share of the drones lit by one with `strength` of a bolt that carry its trunk
+/// on.
+fn bolt_share(strength f32) f32
+    if strength == BOLT_TRUNK: return TRUNK_SHARE
+    NEW_TRUNKS
+
+/// How bright a bolt of `strength` is, `burning` seconds after its drone was lit. A
+/// trunk lasts as long as the drone burns, a twig only flashes.
+fn bolt_light(strength f32, burning f32) f32
+    if strength <= 0.0 or burning <= 0.0: return 0.0
+    let lasts f32 = BURN_SECONDS if strength == BOLT_TRUNK else TWIG_SECONDS
+    max(0.0, 1.0 - burning / lasts) * strength * BOLT_POWER
+
+/// How far kink number `kink` of a bolt lies beside the straight line, in -1..1. The
+/// ends lie on it. `shape` picks one of many forms for the bolt of drone `who`.
+fn bolt_kink(who int, kink int, kinks int, shape int) f32
+    if kink <= 0 or kink >= kinks: return 0.0
+    chance(who * 64 + kink, shape) * 2.0 - 1.0

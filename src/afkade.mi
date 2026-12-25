@@ -15,7 +15,8 @@
 //   6. glow     spread the light of the burning drones over the floor
 //   7. scene    paint the yard: the floor, the stacks and the train, in their light
 //   8. splat    draw the drones into the layers
-//   9. paint    one thread per pixel: put drones, threats, player and cards on it
+//   9. bolts    draw lightning from each lit drone back to the one that lit it
+//  10. paint    one thread per pixel: put drones, threats, player and cards on it
 //
 // The game itself is flat. Heights exist only in the picture, from `scene` on.
 //
@@ -28,6 +29,7 @@ use system.gpu.atomic
 use system.math
 use local.arena
 use local.art
+use local.bolts
 use local.light
 use local.run
 use local.swarm
@@ -118,7 +120,9 @@ const CAMERA_X = 56
 const CAMERA_Y = 57
 // Where this frame's chances start.
 const LUCK = 58
-const RUN_FIELDS = 59
+// How far the last discharge reached, for its shock ring.
+const REACHED = 59
+const RUN_FIELDS = 60
 
 // The values of `PHASE`.
 const WAITING = 0.0
@@ -134,7 +138,11 @@ const Y = 1
 const VX = 2
 const VY = 3
 const BURN = 4
-const DRONE_FIELDS = 5
+// Where the spark that lit it came from, and how much of a bolt came with it.
+const FROM_X = 5
+const FROM_Y = 6
+const BOLT = 7
+const DRONE_FIELDS = 8
 const GONE = -1.0
 
 // The first drones of the swarm are the Darters. The others are Mites.
@@ -602,6 +610,7 @@ gpu frame
         run_b[CAMERA_X] = across(middle_x, middle_y) + (chance(4, luck) - 0.5) * shake / zoom
         run_b[CAMERA_Y] = down(middle_x, middle_y) - PLAYER_HOVER * LIFT + (chance(5, luck) - 0.5) * shake / zoom
         run_b[LUCK] = luck as f32
+        run_b[REACHED] = spark if firing else run_a[REACHED]
 
         board[0] = phase
         board[1] = clock
@@ -680,6 +689,14 @@ gpu frame
         var vy = drone_a[at + VY]
         var burn = drone_a[at + BURN]
 
+        // Of all the drones that pass their spark on, the one with the most of a bolt.
+        var strongest = -1.0
+        var lit_from_x = x
+        var lit_from_y = y
+        var from_x = drone_a[at + FROM_X]
+        var from_y = drone_a[at + FROM_Y]
+        var bolt = drone_a[at + BOLT]
+
         var push_x = 0.0
         var push_y = 0.0
         let column = cell_column(x)
@@ -698,7 +715,12 @@ gpu frame
                         let dx = x - drone_a[theirs + X]
                         let dy = y - drone_a[theirs + Y]
                         let distance = sqrt(dx * dx + dy * dy)
-                        if passes_spark(drone_a[theirs + BURN], distance, gap): caught = true
+                        if passes_spark(drone_a[theirs + BURN], distance, gap)
+                            caught = true
+                            if drone_a[theirs + BOLT] > strongest
+                                strongest = drone_a[theirs + BOLT]
+                                lit_from_x = drone_a[theirs + X]
+                                lit_from_y = drone_a[theirs + Y]
                         let room = elbow_room(distance) / max(distance, 0.01)
                         push_x += dx * room
                         push_y += dy * room
@@ -809,6 +831,19 @@ gpu frame
             if caught and burn == 0.0
                 burn = 0.0001
                 atomic_add(tally, LIT, 1 as i32)
+                from_x = lit_from_x
+                from_y = lit_from_y
+                var share = bolt_share(strongest)
+                if distance < run_b[SPARK]
+                    from_x = player_x
+                    from_y = player_y
+                    share = FIRST_BOLTS
+                bolt = if chance(i, draw + 3) < share
+                    BOLT_TRUNK
+                else if strongest == BOLT_TRUNK
+                    BOLT_TWIG
+                else
+                    0.0
 
             if phase == FLYING
                 // A drone breaks on the hull, and hurts it unless the player is safe.
@@ -827,6 +862,9 @@ gpu frame
         drone_b[at + VX] = vx
         drone_b[at + VY] = vy
         drone_b[at + BURN] = burn
+        drone_b[at + FROM_X] = from_x
+        drone_b[at + FROM_Y] = from_y
+        drone_b[at + BOLT] = bolt
 
     // 6. Glow. First along x, then along y.
     forall cell in 0..CELLS
@@ -979,8 +1017,8 @@ gpu frame
             let depth = down(drone_b[at + X], drone_b[at + Y])
             let x = on_screen(across(drone_b[at + X], drone_b[at + Y]), run_b[CAMERA_X], zoom, SCREEN_WIDTH)
             let y = on_screen(depth - DRONE_HOVER * LIFT, run_b[CAMERA_Y], zoom, SCREEN_HEIGHT)
-            let heat = 1.0 - burn / BURN_SECONDS
-            let size = DRONE_SIZE * zoom * (1.8 if burn > 0.0 or darter else 1.0)
+            let heat = flame(burn)
+            let size = DRONE_SIZE * zoom * (FLAME_SCALE if burn > 0.0 else 1.8 if darter else 1.0)
             let radius = max(1.0, size * 0.5)
             let left = max(0, floor(x - radius) as int)
             let right = min(SCREEN_WIDTH, floor(x + radius) as int + 1)
@@ -1014,7 +1052,45 @@ gpu frame
                         if solid and not covered
                             atomic_max(bodies, pixel, ((nearness * 2 + (1 if darter else 0)) * BODY_TEXELS + texel) as i32)
 
-    // 9. Paint.
+    // 9. Bolts. Each is a crooked line that takes a new shape every few frames, or
+    // keeps the one it has for a player who asked for less motion.
+    forall i in 0..DRONES
+        let at = i * DRONE_FIELDS
+        let burn = drone_b[at + BURN]
+        let bolt = drone_b[at + BOLT]
+        let zoom = run_b[ZOOM]
+        let x = across(drone_b[at + X], drone_b[at + Y])
+        let y = down(drone_b[at + X], drone_b[at + Y])
+        let back_x = across(drone_b[at + FROM_X], drone_b[at + FROM_Y]) - x
+        let back_y = down(drone_b[at + FROM_X], drone_b[at + FROM_Y]) - y
+        let length = max(apart(0.0, 0.0, back_x, back_y), 0.01)
+        let kinks = max(2, (length / BOLT_KINK) as int)
+        let sway = min(length * 0.16, BOLT_SWAY)
+        let shape = 0 if settings[CALM] == 1 else run_b[TICK] as int / 3
+        let light = bolt_light(bolt, burn) * mix(0.6, 1.0, chance(i, shape))
+        // TODO: put the loop inside an `if` when that works in kernels.
+        let steps = min((length * zoom * 1.6) as int + 1, SCREEN_WIDTH) if light > 0.0 else 0
+        for step in 0..steps
+            let share = (step as f32 + 0.5) / steps as f32
+            let kink = (share * kinks as f32) as int
+            let before = bolt_kink(i, kink, kinks, shape)
+            let after = bolt_kink(i, kink + 1, kinks, shape)
+            let aside = mix(before, after, share * kinks as f32 - kink as f32) * sway / length
+            let depth = y + back_y * share
+            let point_x = on_screen(x + back_x * share - back_y * aside, run_b[CAMERA_X], zoom, SCREEN_WIDTH)
+            let point_y = on_screen(depth + back_x * aside - DRONE_HOVER * LIFT, run_b[CAMERA_Y], zoom, SCREEN_HEIGHT)
+            for near in 0..9
+                let column = floor(point_x) as int + near % 3 - 1
+                let row = floor(point_y) as int + near / 3 - 1
+                if column >= 0 and column < SCREEN_WIDTH and row >= 0 and row < SCREEN_HEIGHT
+                    let pixel = row * SCREEN_WIDTH + column
+                    let high = yard[pixel * CHANNELS + 3]
+                    let below = in_arena(row as f32 + 0.5, run_b[CAMERA_Y], zoom, SCREEN_HEIGHT)
+                    let off = apart(column as f32 + 0.5, row as f32 + 0.5, point_x, point_y)
+                    if high == 0.0 or below + high * LIFT < depth
+                        atomic_add(embers, pixel, (light * falloff(off, BOLT_WIDTH * bolt + 0.6) * LIGHT_PARTS) as i32)
+
+    // 10. Paint.
     forall pixel in 0..PIXELS
         let zoom = run_b[ZOOM]
         let edge = 1.0 / zoom
@@ -1063,9 +1139,20 @@ gpu frame
             blue = channel(colour, 1 if darter else 2) * DRONE_LIGHT
 
         let ember = embers[pixel] as f32 / LIGHT_PARTS
-        red += ember * 1.4
-        green += ember * 0.7
-        blue += ember * 0.25
+        red += ember * 1.5
+        green += ember * ember * 0.3 + ember * 0.45
+        blue += ember * ember * 0.18 + ember * 0.08
+
+        // The shock ring of a discharge. It grows, or only fades for a player who asked
+        // for less motion.
+        let shock = run_b[FIRED] / RING_SECONDS
+        if shock < 1.0 and run_b[PHASE] != WAITING
+            let from_ship = apart(air_x, air_y, player_x, player_y)
+            let grown = 1.0 if settings[CALM] == 1 else sqrt(shock)
+            let ring = band(from_ship, run_b[REACHED] * grown, 2.0, 14.0) * (1.0 - shock)
+            red += ring * 1.3
+            green += ring * 0.8
+            blue += ring * 0.45
 
         // The streak that shows where the Darters will fly.
         if run_b[DART] > DART_EVERY - DART_WARNING and run_b[PHASE] == FLYING

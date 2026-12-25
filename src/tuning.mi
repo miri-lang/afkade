@@ -133,9 +133,9 @@ const LAMP_POWER = 1.6
 const SHADE = 0.3
 const WALL_X_LIGHT = 0.45
 const WALL_Y_LIGHT = 0.8
-const FIRE_RED = 4.5
-const FIRE_GREEN = 2.0
-const FIRE_BLUE = 0.8
+const FIRE_RED = 3.0
+const FIRE_GREEN = 1.15
+const FIRE_BLUE = 0.5
 const DRONE_LIGHT = 1.0
 const SPRITE_LIGHT = 1.2
 
@@ -150,3 +150,22 @@ const LEAP_PAUSE = 0.06
 const LEAP_NEAREST = 20.0
 const LEAP_FARTHEST = 90.0
 const LEAP_THROWS = 12
+
+// A lit drone flares up, then burns down. Bolts run back from drone to drone along
+// the way the spark took: a trunk goes on through this share of the drones it lights,
+// the others are its twigs, and now and then a new trunk starts.
+const FLAME_SCALE = 2.2
+const FLARE = 0.6
+const FLARE_SECONDS = 0.08
+const AFTERGLOW = 0.035
+const FIRST_BOLTS = 0.12
+const TRUNK_SHARE = 0.5
+const NEW_TRUNKS = 0.01
+const BOLT_TRUNK = 1.0
+const BOLT_TWIG = 0.4
+const TWIG_SECONDS = 0.12
+const BOLT_POWER = 3.2
+const BOLT_WIDTH = 1.6
+const BOLT_KINK = 9.0
+const BOLT_SWAY = 24.0
+const RING_SECONDS = 0.3
