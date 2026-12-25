@@ -17,11 +17,15 @@ const BOARD = [
 ];
 export const PHASE = { waiting: 0, flying: 1, finale: 2, over: 3, choosing: 4 };
 
-/** Mounts the game in `site` and returns the controls to play it with. */
-export async function openStage(site) {
+/**
+ * Mounts the game in `site` and returns the controls to play it with.
+ * `settings` is what the page would tell it: a seed, and 1 for less motion.
+ */
+export async function openStage(site, settings = [0, 0]) {
   const { mount } = await import(pathToFileURL(resolve(site, "miri-gpu.js")).href);
   const manifest = JSON.parse(readFileSync(resolve(site, "afkade.json"), "utf8"));
   const { width, height } = manifest.canvas;
+  manifest.buffers.find(({ name }) => name === "settings").initialData = settings;
 
   let device, format, texture, nextFrame;
   let milliseconds = 0;

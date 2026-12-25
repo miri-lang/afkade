@@ -47,9 +47,23 @@ the commit in `.miri-version`; CI does.
 | `build/` | Output. Never committed. |
 
 **The boundary.** Simulation, collision, spawning and rendering are Miri,
-always. The page may hold menus, audio, the score display and calls to a
-leaderboard. When Miri cannot do something the game needs, that is a finding
-(§5), never a reason to move the work into JavaScript.
+always. When Miri cannot do something the game needs, that is a finding (§5),
+never a reason to move the work into JavaScript.
+
+| The page | The kernels |
+|---|---|
+| The words over the picture | Where a card is, what it offers, which one was picked |
+| Sounds, chosen from how `board` changed | When a chain grows, a plate breaks, a wave ends |
+| Storage: best score, sound on or off | The score |
+| Calls to a leaderboard | Everything that is drawn on the canvas |
+
+They meet in three places only:
+
+- `settings`, a buffer the page fills once, before the first frame: a seed, and
+  whether the player asked for less motion.
+- The pointer, which the driver hands to every frame.
+- `board`, a buffer the page reads some 20 times a second. It is a few frames
+  old when it arrives, so nothing in the game may wait for the page.
 
 **No engine.** Write what this game needs. Something reusable leaves as a
 kernel or a function, not as a framework layer.

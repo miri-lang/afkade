@@ -15,7 +15,8 @@
 //   6. paint    one thread per pixel: floor, drones, threats, player, cards
 //
 // `run` and `drone` come in pairs. A frame reads `_a` and writes `_b`, and the
-// two trade places before the next frame. The page reads `board`, nothing else.
+// two trade places before the next frame. The page fills `settings` before the
+// first one, and reads `board`, nothing else.
 
 use system.collections.array
 use system.gpu.atomic
@@ -162,6 +163,12 @@ gpu var bodies = Array<Atomic<i32>, PIXELS>()
 gpu var embers = Array<Atomic<i32>, PIXELS>()
 gpu var paint = Array<f32, PIXELS * CHANNELS>()
 
+// From the page, which fills it once, before the first frame: a number that makes
+// this visit's chances its own, and 1 for a player who asked for less motion.
+const SEED = 0
+const CALM = 1
+gpu var settings = Array<i32, 2>()
+
 // For the page: phase, seconds, score, chain, longest chain, plates, charge,
 // drones alive, wave, picks left, the three cards, the card under the pointer,
 // levels, biggest finale.
@@ -173,8 +180,8 @@ forall x, y in 0..SCREEN_WIDTH, 0..SCREEN_HEIGHT
 // Before the first run a swarm drifts over the arena.
 forall i in 0..DRONES
     let at = i * DRONE_FIELDS
-    drone_a[at + X] = chance(i, 0) * ARENA_WIDTH
-    drone_a[at + Y] = chance(i, 1) * ARENA_HEIGHT
+    drone_a[at + X] = chance(i, settings[SEED] as int) * ARENA_WIDTH
+    drone_a[at + Y] = chance(i, settings[SEED] as int + 1) * ARENA_HEIGHT
     drone_a[at + BURN] = GONE if i < DARTERS or i >= wanted_drones(3, WAVE_SECONDS) else 0.0
 
 forall i in 0..1
@@ -196,7 +203,8 @@ gpu frame
 
         // TODO: use `frame.index` when it counts on the web.
         let tick = run_a[TICK] + 1.0
-        let luck = tick as int * 8
+        let luck = settings[SEED] as int + tick as int * 8
+        let calm = settings[CALM] == 1
         let real_step = min(frame.dt, LONGEST_STEP)
         let pressed = run_a[HELD] < 0.5 and (frame.mouse_down or frame.clicked)
         let pointer_x = frame.mouse_x * SCREEN_WIDTH as f32
@@ -217,7 +225,7 @@ gpu frame
         var slow = max(0.0, run_a[SLOW] - real_step)
         var shake = eased(run_a[SHAKE], 0.0, SHAKE_GRIP, real_step)
         let tier = chain_tier(chain)
-        if tier > chain_tier(run_a[CHAIN])
+        if tier > chain_tier(run_a[CHAIN]) and not calm
             if tier >= SLOW_FROM_TIER: slow = SLOW_SECONDS
             shake = tier as f32 * SHAKE_PER_TIER
         // TODO: make this one conditional when it can be an `f32`.
@@ -274,7 +282,7 @@ gpu frame
                 shot_y = grounder_y
                 if grounder <= 0.0
                     burst = ring
-                    shake = HIT_SHAKE
+                    if not calm: shake = HIT_SHAKE
             else if nearest != NOTHING_SIGHTED
                 gun = 0.0
                 target = sighted(nearest)
@@ -322,7 +330,7 @@ gpu frame
             ramming = worn(ramming, harm)
             if ceil(left) < ceil(plates)
                 safe = SAFE_SECONDS
-                shake = HIT_SHAKE
+                if not calm: shake = HIT_SHAKE
             plates = left
 
             if plates <= 0.0
@@ -547,7 +555,7 @@ gpu frame
         let at = i * DRONE_FIELDS
         let phase = run_b[PHASE]
         let step = run_b[STEP]
-        let draw = run_b[TICK] as int * 3
+        let draw = settings[SEED] as int + run_b[TICK] as int * 3
         let player_x = run_b[PLAYER_X]
         let player_y = run_b[PLAYER_Y]
         let wave = run_b[WAVE] as int

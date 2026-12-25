@@ -16,6 +16,7 @@ const OVER = 3;
 const CHOOSING = 4;
 const WAVES = 5;
 const WAVE_SECONDS = 60;
+const MOST_SEEDS = 1000000;
 const BEST = "afkade.best";
 
 // In the order of `src/upgrades.mi`, where the kernels know what each one does.
@@ -166,7 +167,12 @@ async function start() {
   }
   const response = await fetch("afkade.json");
   if (!response.ok) throw new Error(`afkade.json: HTTP ${response.status}`);
-  await mount(element("screen"), await response.json(), { statsBuffer: "board", statsHz: 20, onStats: show });
+  const manifest = await response.json();
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // The game reads these two numbers once, before its first frame.
+  const settings = manifest.buffers.find(({ name }) => name === "settings");
+  settings.initialData = [Math.floor(Math.random() * MOST_SEEDS), calm ? 1 : 0];
+  await mount(element("screen"), manifest, { statsBuffer: "board", statsHz: 20, onStats: show });
 }
 
 start().catch((error) => {
