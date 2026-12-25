@@ -23,6 +23,12 @@ const HIGHEST_STACK = 150.0
 const MOST_HIDING = 5
 const SHADOW = 0.8
 
+// The lamps: the cell each stands in, and its colour: amber, magenta or emerald.
+const LAMPS = 27
+const LAMP_COLUMN = [64, 144, 82, 146, 54, 216, 124, 33, 247, 84, 187, 31, 19, 26, 174, 80, 225, 112, 171, 212, 251, 223, 60, 144, 100, 176, 251]
+const LAMP_ROW = [22, 59, 97, 101, 84, 134, 131, 123, 85, 48, 43, 15, 87, 61, 7, 133, 53, 68, 110, 97, 143, 12, 49, 13, 28, 140, 61]
+const LAMP_COLOUR = [0, 1, 0, 2, 0, 1, 0, 2, 0, 1, 0, 2, 0, 1, 0, 2, 0, 1, 0, 2, 0, 1, 0, 2, 0, 1, 0]
+
 // The rails run along x. Nothing stands on them.
 const RAILS = 3
 const RAIL_Y = [620, 1440, 2260]

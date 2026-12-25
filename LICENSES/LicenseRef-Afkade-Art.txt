@@ -1,0 +1,22 @@
+The Afkade art licence
+
+Copyright (c) 2026 Viacheslav Shynkarenko. All rights reserved.
+
+This covers the art of Afkade: every picture in `web/` and `docs/`, the font
+"Afkade Ink" (`web/afkade-ink.woff2`), the logo, and any picture made from them.
+The GNU Affero General Public License of the code does not cover them.
+
+You may:
+
+- keep the art in a copy of this repository, and build and play the game from it,
+  for yourself and without payment;
+- publish pictures, videos and streams of the game, also when they earn you money.
+
+Anything else needs written permission first. In particular, you may not use the art
+in another game or product, sell it, or publish a game that contains it. To publish a
+changed version of the game, replace the art with your own.
+
+The name "Afkade" is not licensed either. A changed version needs another name.
+Saying that it is based on Afkade is fine.
+
+The art is provided as it is, without any warranty.

@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) Viacheslav Shynkarenko
+
+use system.math
+use system.testing.{assert, assert_eq}
+use local.art
+
+@test
+fn the_smaller_copies_stand_side_by_side_below_the_atlas()
+    let below = ATLAS_WIDTH * ATLAS_HEIGHT
+    assert_eq(texel_at(0, 0, 1), below)
+    assert_eq(texel_at(0, 0, 2), below + 1024)
+    assert_eq(texel_at(0, 0, 3), below + 1536)
+    assert_eq(texel_at(0, 1, 3), below + 1536 + ATLAS_WIDTH)
+
+@test
+fn a_texel_outside_a_copy_is_its_nearest_one()
+    assert_eq(texel_at(-5, 0, 1), texel_at(0, 0, 1))
+    assert_eq(texel_at(ATLAS_WIDTH, ATLAS_HEIGHT, 0), ATLAS_WIDTH * ATLAS_HEIGHT - 1)
+
+@test
+fn a_texel_gives_back_its_channels()
+    let texel = (10 + 20 * 256 + 30 * 65536) as u32
+    assert(abs(channel(texel, 0) - 10.0 / 255.0) < 0.001)
+    assert(abs(channel(texel, 1) - 20.0 / 255.0) < 0.001)
+    assert(abs(channel(texel, 2) - 30.0 / 255.0) < 0.001)
+    assert(channel(texel, 3) == 0.0)
+
+@test
+fn the_wide_view_uses_a_smaller_copy()
+    assert_eq(level_for(1.1), 0)
+    assert_eq(level_for(8.0), ATLAS_LEVELS - 1)

@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) Viacheslav Shynkarenko
+
+// The atlas: one picture that holds all the art, and where each piece lies in it.
+// The page loads it into a buffer. Below the full atlas the picture holds three
+// smaller copies, each half the size of the one before, for the wide view.
+
+use system.math
+use local.tuning
+
+const ATLAS_WIDTH = 2048
+const ATLAS_HEIGHT = 3072
+const ATLAS_LEVELS = 4
+
+// The yard is painted with this many texels for each arena unit.
+const TEXELS_PER_UNIT = 1.6
+
+// Four floor sections, two by two.
+const SECTION = 640.0
+const SECTION_TEXELS = 1024
+const SECTIONS = 4
+
+// Four containers, two by two: their long sides, their roofs and their doors.
+const CONTAINERS = 4
+const CONTAINER_LENGTH = 160.0
+const CONTAINER_WIDTH = 80.0
+const CONTAINER_HEIGHT = 50.0
+const SIDE_ART_Y = 2048
+const ROOF_ART_Y = 2208
+const DOOR_ART_X = 512
+const DOOR_ART_Y = 2048
+const LONG_TEXELS = 256
+const WIDE_TEXELS = 128
+const HIGH_TEXELS = 80
+
+const RAIL_ART_X = 320
+const RAIL_ART_Y = 2464
+
+// The sprites are square.
+const PLAYER_ART_X = 512
+const PLAYER_ART_Y = 2208
+const PLAYER_TEXELS = 128
+const DRONE_ART_X = 640
+const DRONE_ART_Y = 2208
+const DRONE_TEXELS = 32
+const GROUNDER_ART_X = 0
+const GROUNDER_ART_Y = 2464
+const GROUNDER_TEXELS = 320
+
+/// How many times smaller than the atlas its copy `level` is.
+fn level_divisor(level int) int
+    if level == 0: return 1
+    if level == 1: return 2
+    if level == 2: return 4
+    8
+
+/// Where the texel at `x`, `y` of the copy `level` is in the buffer. Outside the copy
+/// it is the nearest one.
+fn texel_at(x int, y int, level int) int
+    let divisor = level_divisor(level)
+    let column = min(max(x, 0), ATLAS_WIDTH / divisor - 1)
+    let row = min(max(y, 0), ATLAS_HEIGHT / divisor - 1)
+    if level == 0: return row * ATLAS_WIDTH + column
+    // The copies stand side by side: 0, 1024 and 1536 texels from the left.
+    (ATLAS_HEIGHT + row) * ATLAS_WIDTH + ATLAS_WIDTH - ATLAS_WIDTH * 2 / divisor + column
+
+/// The copy whose texels are closest to a pixel, when a pixel covers `texels` of
+/// the atlas.
+fn level_for(texels f32) int
+    if texels < 1.6: return 0
+    if texels < 3.2: return 1
+    if texels < 6.4: return 2
+    3
+
+/// What one step of a channel adds to a texel: red, green, blue, alpha.
+fn channel_step(which int) u32
+    if which == 0: return 1
+    if which == 1: return 256
+    if which == 2: return 65536
+    16777216
+
+/// One channel of a texel in 0..1.
+fn channel(texel u32, which int) f32
+    (texel / channel_step(which) % 256) as f32 / 255.0
+
+/// The copy the drones are drawn from. One that is drawn too small for a sprite is
+/// taken from the full atlas.
+fn drone_copy(zoom f32) int
+    1 if DRONE_SIZE * zoom > 6.0 else 0

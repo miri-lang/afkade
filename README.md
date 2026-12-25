@@ -18,8 +18,8 @@ Every drone, collision, spark and pixel is computed by
 [Miri](https://miri-lang.org) kernels on state that stays on the GPU. There is
 nothing to install: it runs in a browser with WebGPU.
 
-**Status: a prototype made of plain shapes.** A full run can be played. It has
-no art yet, and it is steered with the pointer only.
+**Status: a prototype.** A full run can be played, in the first painted version of
+the yard. It is steered with the pointer only.
 
 ## What the code looks like
 
@@ -93,7 +93,7 @@ make serve                  # http://localhost:8000
 
 ```
 src/        the game, in Miri
-web/        the page around it: canvas, words, sound, styling
+web/        the page around it: canvas, words, sound, styling, and the art
 tools/      the player for the smoke check
 ```
 

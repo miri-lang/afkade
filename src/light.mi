@@ -34,3 +34,21 @@ fn band(distance f32, radius f32, width f32, edge f32) f32
 /// first, and never passes 1.
 fn glow_level(burning f32) f32
     burning / (burning + 12.0)
+
+/// How much red a lamp of `colour` throws: 0 is amber, 1 magenta, 2 emerald.
+fn lamp_red(colour int) f32
+    if colour == 0: return 1.3
+    if colour == 1: return 1.5
+    0.1
+
+/// How much green a lamp of `colour` throws.
+fn lamp_green(colour int) f32
+    if colour == 0: return 0.75
+    if colour == 1: return 0.15
+    1.2
+
+/// How much blue a lamp of `colour` throws.
+fn lamp_blue(colour int) f32
+    if colour == 0: return 0.2
+    if colour == 1: return 1.2
+    0.75

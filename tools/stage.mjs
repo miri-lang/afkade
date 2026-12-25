@@ -19,13 +19,15 @@ export const PHASE = { waiting: 0, flying: 1, finale: 2, over: 3, choosing: 4 };
 
 /**
  * Mounts the game in `site` and returns the controls to play it with.
- * `settings` is what the page would tell it: a seed, and 1 for less motion.
+ * `settings` is what the page would tell it: a seed, and 1 for less motion. `art`
+ * is the atlas as the page would hand it over. Without it the yard is black.
  */
-export async function openStage(site, settings = [0, 0]) {
+export async function openStage(site, settings = [0, 0], art = null) {
   const { mount } = await import(pathToFileURL(resolve(site, "miri-gpu.js")).href);
   const manifest = JSON.parse(readFileSync(resolve(site, "afkade.json"), "utf8"));
   const { width, height } = manifest.canvas;
   manifest.buffers.find(({ name }) => name === "settings").initialData = settings;
+  manifest.buffers.find(({ name }) => name === "art").initialData = art;
 
   let device, format, texture, nextFrame;
   let milliseconds = 0;

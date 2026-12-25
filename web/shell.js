@@ -160,6 +160,16 @@ element("mute").addEventListener("click", () => {
 document.addEventListener("pointerdown", sound.wake);
 showMute();
 
+/** The pixels of a picture, one number for each: red in the lowest byte, alpha in the highest. */
+async function texels(url) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+  const picture = await createImageBitmap(await response.blob(), { colorSpaceConversion: "none" });
+  const context = new OffscreenCanvas(picture.width, picture.height).getContext("2d");
+  context.drawImage(picture, 0, 0);
+  return new Uint32Array(context.getImageData(0, 0, picture.width, picture.height).data.buffer);
+}
+
 async function start() {
   if (!navigator.gpu) {
     explain("Afkade runs on your GPU through WebGPU, which this browser does not offer. A current Chrome, Edge or Safari does.");
@@ -172,6 +182,7 @@ async function start() {
   // The game reads these two numbers once, before its first frame.
   const settings = manifest.buffers.find(({ name }) => name === "settings");
   settings.initialData = [Math.floor(Math.random() * MOST_SEEDS), calm ? 1 : 0];
+  manifest.buffers.find(({ name }) => name === "art").initialData = await texels("art.webp");
   await mount(element("screen"), manifest, { statsBuffer: "board", statsHz: 20, onStats: show });
 }
 

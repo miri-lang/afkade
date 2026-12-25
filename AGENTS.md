@@ -57,11 +57,13 @@ never a reason to move the work into JavaScript.
 | Storage: best score, sound on or off | The score |
 | Calls to a leaderboard | Everything that is drawn on the canvas |
 
-They meet in three places only:
+They meet in four places only:
 
 - `settings`, a buffer the page fills once, before the first frame: a seed, and
   whether the player asked for less motion.
 - The pointer, which the driver hands to every frame.
+- `art`, a buffer the page fills once with the pixels of `web/art.webp`. It decodes
+  the picture and nothing more: the kernels decide what is drawn from it, and where.
 - `board`, a buffer the page reads some 20 times a second. It is a few frames
   old when it arrives, so nothing in the game may wait for the page.
 
@@ -157,4 +159,5 @@ Everything tracked is published the moment it is pushed.
 - No agent transcripts, session logs or tool output.
 - No absolute paths under a home directory.
 - No comparisons with other languages by name.
-- Art and sound are committed only with their origin and licence recorded.
+- Art and sound are committed only with their origin and licence recorded. For the
+  art that is `web/ART.md`; all rights to it are reserved, unlike the code.
