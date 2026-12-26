@@ -120,7 +120,7 @@ check(stage.board.score === score, "the score did not last into the second wave"
 
 stage.point(width / 2, height / 2);
 await until(PHASE.over, "the swarm did not end the run", () => {});
-await frames(90);
+await frames(150);
 stage.press();
 await frames(3);
 const again = stage.board;

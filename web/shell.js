@@ -16,6 +16,7 @@ const OVER = 3;
 const CHOOSING = 4;
 const WAVES = 5;
 const WAVE_SECONDS = 60;
+const CURTAIN_SECONDS = 1.3;
 const MOST_SEEDS = 1000000;
 const BEST = "afkade.best";
 const SHIP = "afkade.ship";
@@ -150,7 +151,7 @@ function show(values) {
   // The chain goes back to 0 when it is counted, so its last value is kept.
   const finaleLit = phase === FINALE ? Math.max(chain, before.finaleLit) : phase === CHOOSING ? before.finaleLit : 0;
   // The last chain of a lost run may still be burning, so the result waits.
-  const ended = phase === OVER && chain === 0;
+  const ended = phase === OVER && chain === 0 && seconds > CURTAIN_SECONDS;
   const board = { phase, score, chain, longest, plates, wave, picks, levels, biggest, finaleLit, ended, ship, offers: [first, second, third] };
 
   const left = WAVE_SECONDS - seconds;

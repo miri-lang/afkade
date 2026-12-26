@@ -8,7 +8,10 @@
 const WAVES = 5
 const WAVE_SECONDS = 60.0
 const FINALE_SECONDS = 2.0
-const RETRY_SECONDS = 1.0
+// After the end the yard stays in view for a moment before the results cover it. A press
+// starts a new run only a little later, so nobody misses them.
+const CURTAIN_SECONDS = 1.3
+const RETRY_SECONDS = 1.8
 const CHOICE_SECONDS = 0.5
 // A slow frame is simulated as a shorter one, so nothing jumps through a wall.
 const LONGEST_STEP = 0.034
@@ -228,3 +231,43 @@ const LAST_SECONDS = 10.0
 // The soft light around everything that burns.
 const BLOOM = 1.0
 const BLOOM_MOST = 2.5
+
+// What breaks. A drone throws shards when it is lit, one in so many of the Mites, and
+// always when it breaks on the hull, on the gun's shot or under the train. The tables
+// are by material: Mite, Darter, Cell, Insulator, Brute, the ship's hull, smoke, and the
+// Grounder's shell.
+const SHATTER_SHARE = 0.3
+const SHARD_COUNT = [4, 6, 8, 8, 8, 8, 2, 8]
+const SHARD_SIZE [f32; 8] = [5.0, 8.0, 7.0, 8.0, 13.0, 11.0, 13.0, 11.0]
+const SHARD_REACH [f32; 8] = [38.0, 60.0, 60.0, 46.0, 95.0, 85.0, 9.0, 110.0]
+const SHARD_SECONDS [f32; 8] = [0.6, 0.7, 0.8, 0.9, 1.4, 1.4, 0.9, 1.3]
+const SHARD_RED [f32; 8] = [0.25, 0.95, 1.0, 0.92, 0.95, 1.0, 0.5, 0.7]
+const SHARD_GREEN [f32; 8] = [0.85, 0.25, 0.72, 0.95, 0.16, 0.8, 0.44, 0.4]
+const SHARD_BLUE [f32; 8] = [0.95, 0.7, 0.15, 1.0, 0.22, 0.45, 0.56, 1.0]
+const SHARD_SPEED = 130.0
+const GRAVITY = 520.0
+const BOUNCE = 0.45
+const HEAT_SECONDS = 0.22
+const HEAT_POWER = 0.9
+// How far a hull, a shot and the train throw what breaks on them.
+const HULL_THROW = 70.0
+const SHOT_THROW = 45.0
+const TRAIN_THROW = 260.0
+const BRUTE_WRECKS = 3
+const PLATE_WRECKS = 3
+const SHIP_WRECKS = 14
+
+// The ship on its last plate smokes. A destroyed one falls and burns out. Both a lost
+// plate and the end slow the world for a moment.
+const SMOKE_RATE = 14.0
+const SMOKE_RISE = 34.0
+const FALL_SECONDS = 0.6
+const FIREBALL = 120.0
+const FIREBALL_SECONDS = 0.45
+const PLATE_SLOW = 0.1
+const END_SLOW = 0.5
+
+// What a burning drone leaves on the floor, and for how long.
+const CHAR_RATE = 1.6
+const CHAR_SECONDS = 14.0
+const CHAR_SHADE = 0.5

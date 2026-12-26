@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) Viacheslav Shynkarenko
+
+// What flies off when something breaks. A wreck is the place and the moment one thing
+// broke. Its shards follow from that alone: each is thrown up and outward, bounces
+// once, comes to rest, and is gone. Smoke is a wreck too, whose shards are puffs that
+// only rise.
+
+use system.math
+use local.tuning
+
+// What a wreck is made of: one of the kinds of drones in `kinds`, or one of these.
+const HULL = 5
+const SMOKE = 6
+const GROUNDER_SHELL = 7
+
+// The shades of one material, from a shard's dark side to its bright one.
+const SHADES = 8
+
+/// How high above the floor a shard is, `age` seconds after it was thrown up from
+/// `start` at `speed`. It bounces once.
+fn shard_height(age f32, start f32, speed f32) f32
+    let landing = (speed + sqrt(speed * speed + 2.0 * GRAVITY * start)) / GRAVITY
+    if age < landing: return start + speed * age - GRAVITY * age * age * 0.5
+    let bounced = age - landing
+    max(0.0, speed * BOUNCE * bounced - GRAVITY * bounced * bounced * 0.5)
+
+/// How high above the floor a puff of smoke is, `age` seconds after it left a height of
+/// `start`.
+fn puff_height(age f32, start f32) f32
+    start + SMOKE_RISE * age
+
+/// How wide a shard of `material` is after `age` seconds, in arena units. It keeps its
+/// size and then shrinks to nothing. A puff of smoke starts small.
+fn shard_size(material int, age f32) f32
+    let share = age / SHARD_SECONDS[material]
+    if share >= 1.0: return 0.0
+    let size = SHARD_SIZE[material] * min(1.0, (1.0 - share) * 2.5)
+    if material == SMOKE: return size * min(1.0, 0.3 + share * 3.0)
+    size
+
+/// How brightly a shard of `material` glows, `age` seconds after it broke off.
+fn shard_heat(material int, age f32) f32
+    if material == SMOKE: return 0.0
+    max(0.0, 1.0 - age / HEAT_SECONDS)
+
+/// Whether a shard covers the point `dx`, `dy` from its middle. It is `size` wide,
+/// `slim` times as high, and turned by `turn`.
+fn in_shard(dx f32, dy f32, size f32, slim f32, turn f32) bool
+    let along = abs(dx * cos(turn) + dy * sin(turn))
+    let beside = abs(dy * cos(turn) - dx * sin(turn))
+    // Two of its corners are cut off, so it is no plain box.
+    along < size * 0.5 and beside < size * 0.5 * slim * (1.4 - along * 2.0 / size)
+
+/// The number that stands for a shard of `material` in the shade it shows while it
+/// tumbles through `turn`. Smoke has one shade.
+fn shard_look(material int, turn f32) int
+    if material == SMOKE: return material * SHADES + SHADES / 2
+    material * SHADES + ((cos(turn * 2.0) * 0.5 + 0.5) * (SHADES - 1) as f32) as int
+
+/// How bright the shade in a `shard_look` is.
+fn look_light(look int) f32
+    mix(0.4, 1.5, (look % SHADES) as f32 / (SHADES - 1) as f32)
+
+/// How high the ship is, as a part of its height in flight, `seconds` after it was
+/// destroyed.
+fn fallen(seconds f32) f32
+    let share = min(1.0, seconds / FALL_SECONDS)
+    1.0 - share * share
+
+/// How dark a spot of the floor is burned, when it was `charred` before and `burning`
+/// drones have burned over it for `step` seconds. It fades again.
+fn charred_on(charred f32, burning f32, step f32) f32
+    clamp(charred + burning * CHAR_RATE * step - step / CHAR_SECONDS, 0.0, 1.0)
