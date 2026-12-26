@@ -507,7 +507,7 @@ gpu frame
         if phase == FLYING and wave >= DARTERS_FROM as f32
             dart += step
             if dart > DART_EVERY
-                dart = 0.0
+                dart = head_start(wave as int)
                 darting = 1.0
             else if dart < DART_EVERY - DART_WARNING
                 dart_x = run_a[PLAYER_X]
@@ -515,7 +515,7 @@ gpu frame
                 dart_angle = chance(1, luck) * 2.0 * PI as f32
         if phase == FLYING and wave >= TRAINS_FROM as f32
             train += step
-            if train_front(train) > ARENA_WIDTH + TRAIN_LENGTH: train = 0.0
+            if train_front(train) > ARENA_WIDTH + TRAIN_LENGTH: train = head_start(wave as int)
             if train < TRAIN_EVERY - TRAIN_WARNING
                 track = nearest_rail(run_a[PLAYER_Y])
 
@@ -560,10 +560,13 @@ gpu frame
         else if phase == FINALE
             if clock > FINALE_SECONDS and burning == 0 and chain == 0.0
                 phase = CHOOSING
-                if wave >= WAVES as f32: phase = OVER
                 clock = 0.0
                 picks = upgrades_won(finale_lit) as f32
                 draw = tick
+                // With too little left to choose from, the ship is mended instead.
+                if not can_offer(levels)
+                    plates = most_plates(level(levels, PLATING))
+                    opening = true
         else if phase == CHOOSING
             let card = card_under(pointer_x / PIXELS_PER_POINT, pointer_y / PIXELS_PER_POINT)
             if pressed and card != NO_CARD and clock > CHOICE_SECONDS
@@ -573,7 +576,7 @@ gpu frame
                 picks -= 1.0
                 draw = tick
                 clock = 0.0
-                if picks < 0.5: opening = true
+                if picks < 0.5 or not can_offer(levels): opening = true
         else if pressed and (phase == WAITING or clock > RETRY_SECONDS)
             starting = 1.0
             opening = true

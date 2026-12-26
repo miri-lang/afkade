@@ -53,9 +53,18 @@ fn an_upgrade_at_its_highest_level_is_not_offered()
         assert_eq(offered(all_but(LURE), 0, draw), LURE)
 
 @test
-fn the_most_a_run_can_win_leaves_three_to_offer()
-    // Three upgrades after each wave but the last fill at most four of them.
+fn the_first_five_waves_leave_three_to_offer()
+    // Three upgrades after each wave but the fifth fill at most four of them.
     assert((WAVES - 1) * 3 / HIGHEST_LEVEL <= UPGRADES - OFFERS)
+
+@test
+fn cards_are_offered_while_there_is_one_for_each()
+    var levels = 0
+    for upgrade in 0..UPGRADES
+        assert_eq(can_offer(levels), UPGRADES - upgrade >= OFFERS)
+        for _step in 0..HIGHEST_LEVEL
+            levels = raised(levels, upgrade)
+    assert(not can_offer(levels))
 
 @test
 fn a_pointer_on_a_card_finds_it()

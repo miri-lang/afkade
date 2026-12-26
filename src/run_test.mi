@@ -78,10 +78,22 @@ fn a_crowd_can_take_all_the_armour_but_not_more()
 fn every_wave_is_harder_than_the_one_before()
     for wave in 2..WAVES + 1
         assert(full_crowd(wave) > full_crowd(wave - 1))
+    for wave in 2..WAVES * 10
         assert(drone_harm(wave) > drone_harm(wave - 1))
         assert(crowd_pace(wave) >= crowd_pace(wave - 1))
+        assert(head_start(wave) >= head_start(wave - 1))
 
 @test
-fn the_last_wave_holds_nothing_back()
+fn the_fifth_wave_is_at_full_strength()
     assert_eq(drone_harm(WAVES), DAMAGE)
     assert_eq(crowd_pace(WAVES), 1.0)
+    assert_eq(head_start(WAVES), 0.0)
+
+@test
+fn no_crowd_outruns_the_player()
+    assert(FASTEST * crowd_pace(1000) < PLAYER_SPEED)
+
+@test
+fn there_is_always_time_for_a_warning()
+    assert(head_start(1000) < DART_EVERY - DART_WARNING)
+    assert(head_start(1000) < TRAIN_EVERY - TRAIN_WARNING)

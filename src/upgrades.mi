@@ -60,6 +60,13 @@ fn offered(levels int, card int, draw int) int
             found += 1
     LONG_ARC
 
+/// Whether there are upgrades for all the cards. A long run fills nearly all of them.
+fn can_offer(levels int) bool
+    var open = 0
+    for upgrade in 0..UPGRADES
+        if level(levels, upgrade) < HIGHEST_LEVEL: open += 1
+    open >= OFFERS
+
 /// The card at a point of the screen, or `NO_CARD`.
 fn card_under(x f32, y f32) int
     let card = floor((x - CARDS_LEFT) / CARD_STRIDE)

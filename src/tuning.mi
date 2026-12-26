@@ -6,6 +6,14 @@
 
 // The run.
 const WAVES = 5
+// After those the waves go on until the ship is lost. Each one adds this part of its harm
+// and of its speed to a drone, but none outruns the player, and brings the Darters and
+// the train so many seconds sooner, up to a limit.
+const EXTRA_HARM = 0.15
+const EXTRA_SPEED = 0.05
+const MOST_SPEED = 1.4
+const SOONER = 0.5
+const MOST_SOONER = 4.0
 const WAVE_SECONDS = 60.0
 const FINALE_SECONDS = 2.0
 // After the end the yard stays in view for a moment before the results cover it. A press
@@ -24,7 +32,7 @@ const PLAYER_RADIUS = 9.0
 // Below this speed across the picture the ship does not turn around.
 const TURNING_SPEED = 60.0
 const ARMOUR = 3.0
-// One drone against the hull, in the last wave. Losing a whole plate throws the swarm back.
+// One drone against the hull, in the fifth wave. Losing a whole plate throws the swarm back.
 const DAMAGE = 0.012
 const SAFE_SECONDS = 1.0
 const SHOCK_SECONDS = 0.35
@@ -45,7 +53,7 @@ const GUN_RANGE = 320.0
 // The swarm at the end of each wave, and how it grows until then.
 const CROWDS = [8000, 16000, 32000, 60000, 100000]
 // The parts of its harm and of its speed a drone has in each wave. The first waves let
-// everybody learn, the last one is for those who did.
+// everybody learn, the fifth is for those who did.
 const HARM_SHARE [f32; 5] = [0.2, 0.35, 0.55, 0.8, 1.0]
 const SPEED_SHARE [f32; 5] = [0.65, 0.75, 0.85, 1.0, 1.0]
 const OPENING_SHARE = 0.3

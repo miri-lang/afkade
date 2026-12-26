@@ -20,7 +20,6 @@ const WAVES = 5;
 const WAVE_SECONDS = 60;
 const CURTAIN_SECONDS = 1.3;
 const LOST_FADE = 1.5;
-const WON_FADE = 5;
 const MOST_SEEDS = 1000000;
 const BEST = "afkade.best";
 const SHIP = "afkade.ship";
@@ -56,8 +55,9 @@ const NEWS = [
   ["Darters and Cells", "Dodge the pink streak. Amber Cells carry a chain over gaps."],
   ["Grounder and Insulators", "No chain passes them. Your gun breaks the Grounder."],
   ["Trains and Brutes", "Leave the track when it lights up. Light a Brute twice."],
-  ["The flood", "The last wave, around a giant Grounder."],
+  ["The flood", "The last wave of the yard, around a giant Grounder."],
 ];
+const ENDLESS = ["Endless", "Every wave is faster and hits harder. How far do you get?"];
 const NEWS_SECONDS = 5;
 const LAST_SECONDS = 10;
 const DIGITS = 7;
@@ -122,14 +122,14 @@ function describe(card, upgrade, levels) {
 
 function showChoice({ wave, finaleLit, picks, offers, levels }) {
   document.querySelectorAll(".card").forEach((card, i) => describe(card, offers[i], levels));
-  write(find("#choice .headline"), `Wave ${wave} clear`);
+  write(find("#choice .headline"), wave === WAVES ? "Yard cleared" : `Wave ${wave} clear`);
   write(find("#choice .under"), `${number(finaleLit)} drones lit. Pick ${picks > 1 ? `${picks} upgrades` : "an upgrade"}.`);
 }
 
-function showEnd({ score, longest, plates, wave, levels, biggest }) {
+function showEnd({ score, longest, wave, levels, biggest }) {
   const best = recall(BEST);
   if (score > best) remember(BEST, score);
-  write(find("#end .headline"), plates > 0 ? "Yard cleared" : "Game over");
+  write(find("#end .headline"), "Game over");
   const results = [["Score", score], ["Best", Math.max(best, score)], ["Longest chain", longest], ["Biggest finale", biggest]];
   find("#end dl").replaceChildren(...results.map(([name, value]) => {
     const result = document.createElement("div");
@@ -138,13 +138,13 @@ function showEnd({ score, longest, plates, wave, levels, biggest }) {
   }));
   write(find("#end .under"), [
     score > best && "A new best.",
-    plates > 0 ? "You lit up all five waves." : `The swarm got you in wave ${wave} of ${WAVES}.`,
+    wave > WAVES ? `You cleared the yard and got to wave ${wave}.` : `The swarm got you in wave ${wave} of ${WAVES}.`,
     levels > 0 && `You flew with ${build(levels)}.`,
   ].filter(Boolean).join(" "));
 }
 
 function showNews(wave) {
-  const [name, hint] = NEWS[wave - 1] ?? NEWS[0];
+  const [name, hint] = NEWS[wave - 1] ?? ENDLESS;
   element("news").replaceChildren(create("p", name, "ink"), create("p", hint));
 }
 
@@ -192,17 +192,17 @@ function show(values) {
   }
   else if (chain > before.chain) sound.climb(chain);
   if (levels !== before.levels && levels > 0) sound.pick();
-  if (ended && !before.ended && plates <= 0) sound.over();
+  if (ended && !before.ended) sound.over();
   if (fired < before.fired) sound.discharge();
   if (train > before.train) sound.train();
   broken.forEach((count, kind) => {
     if (playing && count > before.broken[kind]) sound.broke(kind, count - before.broken[kind]);
   });
-  if (before.phase === FINALE && !playing) sound.won();
+  if (before.phase === FINALE && phase !== FINALE) sound.won();
   if (phase === OVER && before.phase === FLYING) sound.lost();
   else if (playing && before.phase === FLYING && Math.ceil(plates) < Math.ceil(before.plates)) sound.hit(Math.ceil(plates));
   if (running && !before.running) music.start();
-  if (!running && before.running) music.stop(plates > 0 ? WON_FADE : LOST_FADE);
+  if (!running && before.running) music.stop(LOST_FADE);
   if ((phase === CHOOSING) !== (before.phase === CHOOSING)) music.hush(phase === CHOOSING);
   before = board;
 }

@@ -114,8 +114,8 @@ make -j3 gate      # check, test, build, smoke
 - `make smoke` plays the built game on this machine's GPU without a browser: a
   blind pilot flies the first wave and its finale, picks its upgrades, loses the
   second wave and starts again. It needs Deno. CI has no GPU and skips it, so a
-  green CI run does not cover it. The pilot never sees waves three to five, so
-  the Grounder, the train and the last finale are checked by eye.
+  green CI run does not cover it. The pilot never gets past the second wave, so
+  the Grounder, the train and the endless waves are checked by eye.
 - A visual change is also looked at: `make serve`, then a browser.
 - How a run feels is in `src/tuning.mi`. Change a number there, not in a kernel.
 
