@@ -55,3 +55,16 @@ fn each_face_of_a_box_is_told_apart()
     assert_eq(face(10.0, 60.0, 200.0, 60.0), ROOF)
     assert_eq(face(200.0 - lean(20.0), 20.0, 200.0, 60.0), WALL_X)
     assert_eq(face(10.0, 20.0, 200.0, 60.0), WALL_Y)
+
+@test
+fn the_side_of_a_platform_starts_at_its_edge()
+    assert_eq(sunken(100.0, 50.0, 100.0, 100.0, 40.0), 0.0)
+    assert(sunken(100.0 + lean(10.0), 80.0, 100.0, 100.0, 40.0) > 9.9)
+
+@test
+fn below_the_side_of_a_platform_there_is_nothing()
+    assert_eq(sunken(100.0 + lean(41.0), 80.0, 100.0, 100.0, 40.0), 0.0)
+
+@test
+fn a_ray_that_passes_beside_a_platform_misses_its_side()
+    assert_eq(sunken(100.0 + lean(10.0), 5.0, 100.0, 100.0, 40.0), 0.0)

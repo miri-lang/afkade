@@ -14,32 +14,31 @@ use local.upgrades
 // The panels, in the order they are drawn. Those with a plural name are the first of
 // several.
 const SCORE_INK = 0
-const BEST_INK = 1
-const CHAIN_INK = 2
-const PLATES_INK = 3
-const CLOCK_TUBE = 4
-const CHARGE_TUBE = 5
-const PLATE_ICONS = 6
-const LOGO = 12
-const SHIP_ROW = 13
-const PICTURES = 17
-const FRAMES = 20
-const PANELS = 23
+const CHAIN_INK = 1
+const CLOCK_TUBE = 2
+const CHARGE_TUBE = 3
+const PLATE_ICONS = 4
+const LOGO = 10
+const SHIP_ROW = 11
+const PICTURES = 15
+const FRAMES = 18
+const PANELS = 21
 
 // The pieces of art, and where each lies in the atlas: left, top, width and height.
 const INK = 0
 const TUBE = 1
-const PLATE = 2
-const BROKEN_PLATE = 3
-const LOGO_ART = 4
-const SHIP_ART = 5
-const PICTURE = 6
-const FRAME = 7
-const GOLD_FRAME = 8
-const PIECE_X = [0, 0, 480, 576, 720, 640, 720, 0, 360]
-const PIECE_Y = [5236, 5140, 5236, 5236, 5216, 2464, 4608, 4608, 4608]
-const PIECE_WIDTH = [480, 624, 96, 96, 1104, 256, 304, 360, 360]
-const PIECE_HEIGHT = [178, 96, 96, 96, 400, 256, 304, 532, 532]
+const SMALL_TUBE = 2
+const PLATE = 3
+const BROKEN_PLATE = 4
+const LOGO_ART = 5
+const SHIP_ART = 6
+const PICTURE = 7
+const FRAME = 8
+const GOLD_FRAME = 9
+const PIECE_X = [0, 0, 0, 320, 368, 720, 640, 720, 0, 360]
+const PIECE_Y = [5248, 5140, 5204, 5248, 5248, 5216, 2464, 4608, 4608, 4608]
+const PIECE_WIDTH = [315, 360, 255, 48, 48, 1104, 256, 304, 360, 360]
+const PIECE_HEIGHT = [117, 55, 39, 48, 48, 400, 256, 304, 532, 532]
 const PICTURES_ACROSS = 4
 
 // The glass of a tube, as shares of its width and height.
@@ -50,11 +49,11 @@ const GLASS_BOTTOM = 0.86
 const TUBE_BOLTS = 3
 
 // The meters lie above and below these lines, and the ink of the chain in this box.
-const METERS_TOP = 134.0
-const METERS_BOTTOM = 595.0
-const CHAIN_LEFT = 959.0
-const CHAIN_TOP = 305.0
-const CHAIN_BOTTOM = 426.0
+const METERS_TOP = 85.0
+const METERS_BOTTOM = 669.0
+const CHAIN_LEFT = 1069.0
+const CHAIN_TOP = 279.0
+const CHAIN_BOTTOM = 359.0
 
 const PIP_SIZE = 8.0
 const PIP_STRIDE = 26.0
@@ -65,9 +64,10 @@ const PIP_DEPTH = 340.0
 fn panel_piece(panel int) int
     // TODO: rewrite with `match` when it works in kernels.
     if panel < CLOCK_TUBE: return INK
-    if panel < PLATE_ICONS: return TUBE
+    if panel == CLOCK_TUBE: return SMALL_TUBE
+    if panel == CHARGE_TUBE: return TUBE
     if panel < LOGO: return PLATE
-    if panel < SHIP_ROW: return LOGO_ART
+    if panel == LOGO: return LOGO_ART
     if panel < PICTURES: return SHIP_ART
     if panel < FRAMES: return PICTURE
     FRAME
@@ -75,11 +75,11 @@ fn panel_piece(panel int) int
 /// The left edge of `panel`.
 fn panel_left(panel int) f32
     // TODO: rewrite with `match` when it works in kernels.
-    if panel == BEST_INK or panel == CHAIN_INK: return 960.0
-    if panel < CLOCK_TUBE: return 0.0
-    if panel == CLOCK_TUBE: return 500.0
-    if panel == CHARGE_TUBE: return 432.0
-    if panel < LOGO: return 18.0 + (panel - PLATE_ICONS) as f32 * 50.0
+    if panel == SCORE_INK: return 0.0
+    if panel == CHAIN_INK: return 1070.0
+    if panel == CLOCK_TUBE: return 555.0
+    if panel == CHARGE_TUBE: return 520.0
+    if panel < LOGO: return 14.0 + (panel - PLATE_ICONS) as f32 * 33.0
     if panel == LOGO: return 320.0
     if panel < PICTURES: return shown_x(panel - SHIP_ROW) - SHOWN_SIZE * 0.5
     if panel < FRAMES: return CARDS_LEFT + (panel - PICTURES) as f32 * CARD_STRIDE + 22.0
@@ -88,12 +88,11 @@ fn panel_left(panel int) f32
 /// The top edge of `panel`.
 fn panel_top(panel int) f32
     // TODO: rewrite with `match` when it works in kernels.
-    if panel <= BEST_INK: return 14.0
-    if panel == CHAIN_INK: return 306.0
-    if panel == PLATES_INK: return 596.0
-    if panel == CLOCK_TUBE: return 78.0
-    if panel == CHARGE_TUBE: return 622.0
-    if panel < LOGO: return 632.0
+    if panel == SCORE_INK: return 6.0
+    if panel == CHAIN_INK: return 280.0
+    if panel == CLOCK_TUBE: return 40.0
+    if panel == CHARGE_TUBE: return 674.0
+    if panel < LOGO: return 678.0
     if panel == LOGO: return 14.0
     if panel < PICTURES: return SHIP_TOP + SHOWN_MIDDLE - SHOWN_SIZE * 0.5
     if panel < FRAMES: return CARD_TOP + 74.0
@@ -102,10 +101,10 @@ fn panel_top(panel int) f32
 /// How wide `panel` is. Its height follows from the shape of its piece.
 fn panel_width(panel int) f32
     // TODO: rewrite with `match` when it works in kernels.
-    if panel < CLOCK_TUBE: return 320.0
-    if panel == CLOCK_TUBE: return 280.0
-    if panel == CHARGE_TUBE: return 416.0
-    if panel < LOGO: return 52.0
+    if panel < CLOCK_TUBE: return 210.0
+    if panel == CLOCK_TUBE: return 170.0
+    if panel == CHARGE_TUBE: return 240.0
+    if panel < LOGO: return 32.0
     if panel == LOGO: return 640.0
     if panel < PICTURES: return SHOWN_SIZE
     if panel < FRAMES: return 196.0
@@ -118,7 +117,7 @@ fn near_meters(x f32, y f32) bool
 
 /// Whether `panel` shows its piece upside down: the ink that comes from the right.
 fn is_turned(panel int) bool
-    panel == BEST_INK or panel == CHAIN_INK
+    panel == CHAIN_INK
 
 /// How far along the glass of a tube `u` is, 0 at its left end and 1 at its right.
 fn along_glass(u f32) f32

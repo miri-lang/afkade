@@ -52,7 +52,7 @@ use local.yard
 const DRONES = 100000
 const CELLS = 256 * 144
 const PIXELS = 1920 * 1080
-const ART_TEXELS = 2048 * 5632
+const ART_TEXELS = 2048 * 6656
 
 const CHANNELS = 4
 
@@ -236,6 +236,10 @@ const BLOOM_REACH = 14
 // Points that turn by this angle, in radians, from one to the next fill a disc evenly.
 const GOLDEN_ANGLE = 2.39996
 
+// The height `yard` holds for a pixel that shows what lies beyond the edge. So far down
+// it is behind everything.
+const BEYOND = -10000.0
+
 // How many cells the light of the burning drones reaches.
 const GLOW_REACH = 5
 
@@ -261,7 +265,7 @@ gpu var shadow = Array<i32, CELLS>()
 gpu var lamps = Array<f32, CELLS * 3>()
 
 // The picture without anything that moves on its own: red, green, blue, and how high
-// the point is that the pixel shows.
+// the point is that the pixel shows, or `BEYOND`.
 gpu var yard = Array<f32, PIXELS * CHANNELS>()
 
 // From the page: the picture with all the art, one number for each texel.
@@ -1043,6 +1047,8 @@ gpu frame
                 side = face(floor_at_x, seen, front, TRAIN_HEIGHT)
         let x = floor_at_x + lean(high)
         let y = floor_at_y + lean(high)
+        let from_edge = min(min(x, y), min(ARENA_WIDTH - x, ARENA_HEIGHT - y))
+        let outside = high == 0.0 and from_edge < 0.0
 
         // Where the art for this point lies in the atlas.
         var art_x = 0.0
@@ -1062,6 +1068,8 @@ gpu frame
                 art_x = RAIL_ART_X as f32 + fract(x / CONTAINER_LENGTH) * LONG_TEXELS as f32
                 art_y = RAIL_ART_Y as f32 + (from_rail + TRAIN_HALF_WIDTH) * TEXELS_PER_UNIT
             if shadow[cell_at(x, y)] == 1: light = SHADE
+            // Stripes warn of the edge.
+            if from_edge < EDGE_STRIPE: light *= 1.7 if fract((x + y) / (EDGE_STRIPE * 2.0)) < 0.5 else 0.3
         else
             // Containers lie along the longer side of their stack.
             var left = front - TRAIN_LENGTH
@@ -1096,9 +1104,24 @@ gpu frame
             if side == WALL_X: light = WALL_X_LIGHT
             if side == WALL_Y: light = WALL_Y_LIGHT
 
+        // Beyond the edge is the side of the platform, or the city far below.
+        let sunk = sunken(floor_at_x, floor_at_y, ARENA_WIDTH, ARENA_HEIGHT, PLATFORM_DEPTH)
+        let on_side = outside and sunk > 0.0
+        let on_wall_x = floor_at_x - ARENA_WIDTH > floor_at_y - ARENA_HEIGHT
+        let side_copy = level_for(PLATFORM_TEXELS as f32 / PLATFORM_LENGTH / zoom)
+        if outside
+            art_x = (pixel % SCREEN_WIDTH - SCREEN_WIDTH / 2) as f32 * CITY_SCALE + run_b[CAMERA_X] * CITY_DRIFT
+            art_y = (pixel / SCREEN_WIDTH - SCREEN_HEIGHT / 2) as f32 * CITY_SCALE + run_b[CAMERA_Y] * CITY_DRIFT
+        if on_side
+            let along = (floor_at_y if on_wall_x else floor_at_x) - lean(sunk)
+            art_x = along / PLATFORM_LENGTH * PLATFORM_TEXELS as f32
+            art_y = sunk / PLATFORM_DEPTH * PLATFORM_ROWS as f32
+
         // The four texels around it, in the copy of the atlas that fits the zoom, and
         // the light of the four cells around the point, just outside a wall.
-        let copy = level_for(TEXELS_PER_UNIT / zoom)
+        var copy = level_for(TEXELS_PER_UNIT / zoom)
+        if outside: copy = 0
+        if on_side: copy = side_copy
         let texel_x = art_x / level_divisor(copy) as f32 - 0.5
         let texel_y = art_y / level_divisor(copy) as f32 - 0.5
         var lit_x = x / CELL_SIZE - 0.5
@@ -1116,7 +1139,12 @@ gpu frame
             let step_x = (corner % 2) as f32
             let step_y = (corner / 2) as f32
             let share = (1.0 - abs(step_x - fract(texel_x))) * (1.0 - abs(step_y - fract(texel_y)))
-            let texel = art[texel_at((floor(texel_x) + step_x) as int, (floor(texel_y) + step_y) as int, copy)]
+            let column = (floor(texel_x) + step_x) as int
+            let row = (floor(texel_y) + step_y) as int
+            var place = texel_at(column, row, copy)
+            if outside: place = city_texel(column, row)
+            if on_side: place = platform_texel(column, row, copy)
+            let texel = art[place]
             red += channel(texel, 0) * share
             green += channel(texel, 1) * share
             blue += channel(texel, 2) * share
@@ -1127,13 +1155,19 @@ gpu frame
             lamp_b += lamps[cell * 3 + 2] * near
             fire += glow[cell] * near
         let heat = glow_level(fire)
-        let inside = high > 0.0 or x >= 0.0 and x < ARENA_WIDTH and y >= 0.0 and y < ARENA_HEIGHT
-        let shown = 1.0 if inside else 0.0
         let base = pixel * CHANNELS
-        yard[base] = shown * (red * (lamp_r * light + heat * FIRE_RED) + heat * 0.10)
-        yard[base + 1] = shown * (green * (lamp_g * light + heat * FIRE_GREEN) + heat * 0.03)
-        yard[base + 2] = shown * (blue * (lamp_b * light + heat * FIRE_BLUE) + heat * 0.01)
+        yard[base] = red * (lamp_r * light + heat * FIRE_RED) + heat * 0.10
+        yard[base + 1] = green * (lamp_g * light + heat * FIRE_GREEN) + heat * 0.03
+        yard[base + 2] = blue * (lamp_b * light + heat * FIRE_BLUE) + heat * 0.01
         yard[base + 3] = high
+        if outside
+            // The deeper the side goes, the more it is lost in the haze.
+            let haze = (sunk / PLATFORM_DEPTH if on_side else 0.0) as f32
+            let lit = ((WALL_X_LIGHT if on_wall_x else WALL_Y_LIGHT) * PLATFORM_LIGHT if on_side else CITY_LIGHT) as f32
+            yard[base] = mix(red * lit, HAZE_RED, haze * haze)
+            yard[base + 1] = mix(green * lit, HAZE_GREEN, haze * haze)
+            yard[base + 2] = mix(blue * lit, HAZE_BLUE, haze * haze)
+            yard[base + 3] = BEYOND
 
     // 8. Splat. A lit drone is drawn as light, wider than its body, where nothing
     // stands in front of it. Of the others each pixel keeps the one in front.
@@ -1661,7 +1695,7 @@ gpu frame
         if flying and near_meters(x, y)
             let tube = CLOCK_TUBE if y < 360.0 else CHARGE_TUBE
             let width = panel_width(tube)
-            let height = width * PIECE_HEIGHT[TUBE] as f32 / PIECE_WIDTH[TUBE] as f32
+            let height = width * PIECE_HEIGHT[panel_piece(tube)] as f32 / PIECE_WIDTH[panel_piece(tube)] as f32
             let u = (x - panel_left(tube)) / width
             let v = (y - panel_top(tube)) / height
             let passed = 1.0 if phase == FINALE else run_b[CLOCK] / WAVE_SECONDS
@@ -1675,7 +1709,7 @@ gpu frame
                 green += light * mix(0.75, 0.68, gold)
                 blue += light * mix(0.9, 0.2, gold)
             if tube == CHARGE_TUBE and filled >= 1.0
-                let away = from_box(x - 640.0, y - 654.0, 158.0, 24.0, 8.0)
+                let away = from_box(x - 640.0, y - panel_top(tube) - height * 0.5, width * 0.38, height * 0.36, 5.0)
                 let beat = 0.6 + 0.4 * cos(run_b[TIME] * 12.0)
                 let around = exp(max(away, 0.0) * -0.12) * beat * 0.7 if away > 0.0 else 0.0
                 red += around

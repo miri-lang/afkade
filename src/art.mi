@@ -5,7 +5,8 @@
 // The page loads it into a buffer. Below the full atlas the picture holds three
 // smaller copies, each half the size of the one before, for the wide view. Below them
 // lie the pieces of the interface, which are always shown at one size: `panels` says
-// where.
+// where. The lowest rows hold what lies beyond the edge of the yard: the city far below,
+// and the side of the platform with three smaller copies of its own.
 
 use system.math
 
@@ -49,6 +50,14 @@ const GROUNDER_ART_X = 0
 const GROUNDER_ART_Y = 2464
 const GROUNDER_TEXELS = 320
 
+// The city below repeats, every other time mirrored, so its borders always meet.
+const CITY_ART_Y = 5632
+const CITY_TEXELS = 1024
+const PLATFORM_ART_X = 1024
+const PLATFORM_ART_Y = 5632
+const PLATFORM_TEXELS = 768
+const PLATFORM_ROWS = 432
+
 /// How many times smaller than the atlas its copy `level` is.
 fn level_divisor(level int) int
     if level == 0: return 1
@@ -65,6 +74,26 @@ fn texel_at(x int, y int, level int) int
     if level == 0: return row * ATLAS_WIDTH + column
     // The copies stand side by side: 0, 1024 and 1536 texels from the left.
     (ATLAS_HEIGHT + row) * ATLAS_WIDTH + ATLAS_WIDTH - ATLAS_WIDTH * 2 / divisor + column
+
+/// `position` in a row of `length` texels that repeats, every other time mirrored.
+fn mirrored(position int, length int) int
+    let turned = (position % (length * 2) + length * 2) % (length * 2)
+    turned if turned < length else length * 2 - 1 - turned
+
+/// Where the texel at `x`, `y` of the city is in the buffer.
+fn city_texel(x int, y int) int
+    (CITY_ART_Y + mirrored(y, CITY_TEXELS)) * ATLAS_WIDTH + mirrored(x, CITY_TEXELS)
+
+/// Where the texel at `x`, `y` of the copy `level` of the platform's side is in the
+/// buffer. It repeats along `x`.
+fn platform_texel(x int, y int, level int) int
+    let divisor = level_divisor(level)
+    let across = PLATFORM_TEXELS / divisor
+    let column = (x % across + across) % across
+    let row = min(max(y, 0), PLATFORM_ROWS / divisor - 1)
+    if level == 0: return (PLATFORM_ART_Y + row) * ATLAS_WIDTH + PLATFORM_ART_X + column
+    // The copies stand side by side: 0, 384 and 576 texels from the left.
+    (PLATFORM_ART_Y + PLATFORM_ROWS + row) * ATLAS_WIDTH + PLATFORM_ART_X + PLATFORM_TEXELS - PLATFORM_TEXELS * 2 / divisor + column
 
 /// The copy whose texels are closest to a pixel, when a pixel covers `texels` of
 /// the atlas.

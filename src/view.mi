@@ -56,3 +56,12 @@ fn face(x f32, seen f32, right f32, height f32) int
     if seen > height - 0.01: return ROOF
     if x + lean(seen) > right - 0.01: return WALL_X
     WALL_Y
+
+/// How far below the floor a ray meets the side of a platform that is `right` by
+/// `bottom` wide and `depth` deep, when it would meet the floor at `x`, `y`. 0 if it
+/// does not meet the side.
+fn sunken(x f32, y f32, right f32, bottom f32, depth f32) f32
+    let below = max(x - right, y - bottom) / lean(1.0)
+    let missed = min(x, y) - lean(below) < 0.0
+    if below <= 0.0 or below >= depth or missed: return 0.0
+    below

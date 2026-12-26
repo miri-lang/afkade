@@ -142,7 +142,7 @@ function showNews(wave) {
   element("news").replaceChildren(create("p", name, "ink"), create("p", hint));
 }
 
-let before = { phase: WAITING, chain: 0, plates: 0, picks: 0, levels: 0, ended: false, finaleLit: 0, ship: -1, wave: 0 };
+let before = { phase: -1, chain: 0, plates: 0, picks: 0, levels: 0, ended: false, finaleLit: 0, ship: -1, wave: 0 };
 
 function show(values) {
   const [phase, seconds, score, chain, longest, plates, , , wave, picks, first, second, third, , levels, biggest, ship] = values;
@@ -164,8 +164,9 @@ function show(values) {
   element("end").hidden = !ended;
   element("ships").hidden = !waiting;
   element("press").hidden = !waiting;
+  element("best").hidden = phase !== WAITING || recall(BEST) === 0;
+  if (phase !== before.phase) write(element("best"), `Best ${digits(recall(BEST))}`);
   write(find("#score .number"), digits(score));
-  write(find("#best .number"), digits(Math.max(recall(BEST), score)));
   write(element("wave"), phase === FINALE ? "Finale" : `Wave ${wave}`);
   write(element("last"), String(Math.ceil(left)));
   write(find("#chain .number"), `x${number(chain)}`);
