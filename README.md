@@ -15,8 +15,8 @@ A run is six waves of 60 seconds. Each ends in a finale that lights whatever you
 have gathered, and the bigger the crowd, the more upgrades you pick for the next
 wave: sparks that leap over gaps, a mine that waits for your next discharge, an
 undertow that pulls the crowd in. Clear all six and the waves go on, each harder
-than the one before, until the swarm gets you. Before that, another coin buys the wave
-you lost once more.
+than the one before, until the swarm gets you. A run has three coins: one to
+start, and two to try a lost wave of the first six again.
 
 The run leads through three places, two waves in each, all with drones and a danger of its own. A
 freight train cuts through the crowd in Halcyon Yard. In Glass Dunes a hot beam hunts

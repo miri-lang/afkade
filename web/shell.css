@@ -243,6 +243,9 @@ h1 {
 #count { top: calc(140 * var(--pt)); font-size: calc(230 * var(--pt)); }
 #pay { top: calc(424 * var(--pt)); rotate: -3deg; font-size: calc(64 * var(--pt)); animation: blink 1.1s steps(2, jump-none) infinite; }
 #continue .under { top: calc(520 * var(--pt)); }
+#purse { position: absolute; top: calc(562 * var(--pt)); width: 100%; display: flex; justify-content: center; gap: calc(12 * var(--pt)); }
+#purse i { width: calc(44 * var(--pt)); aspect-ratio: 1; background: url("coin.webp") center / 100%; }
+#purse .paid { filter: grayscale(1) brightness(0.4); opacity: 0.6; }
 #quit { position: absolute; top: calc(630 * var(--pt)); width: 100%; text-align: center; font-size: calc(20 * var(--pt)); color: #8fdcec; text-decoration: underline; text-underline-offset: 0.3em; }
 
 #end dl { position: absolute; top: calc(142 * var(--pt)); width: 100%; display: flex; justify-content: center; gap: calc(44 * var(--pt)); text-align: center; }

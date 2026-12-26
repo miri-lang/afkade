@@ -98,9 +98,14 @@ fn no_step_between_the_first_waves_is_steep()
 
 @test
 fn a_coin_buys_any_wave_but_an_endless_one()
-    assert(can_continue(1))
-    assert(can_continue(WAVES))
-    assert(not can_continue(WAVES + 1))
+    assert(can_continue(1, 1))
+    assert(can_continue(WAVES, 1))
+    assert(not can_continue(WAVES + 1, 1))
+
+@test
+fn a_run_ends_with_its_last_coin()
+    assert(can_continue(1, COINS_PER_RUN - 1))
+    assert(not can_continue(1, COINS_PER_RUN))
 
 @test
 fn no_crowd_outruns_the_player()

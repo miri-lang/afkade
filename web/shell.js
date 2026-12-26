@@ -24,6 +24,7 @@ const DANGERS = [sound.train, sound.beam, sound.surge];
 const KINDS = 5;
 const CURTAIN_SECONDS = 1.3;
 const CONTINUE_SECONDS = 10;
+const COINS_PER_RUN = 3;
 const LOST_FADE = 1.5;
 const MOST_SEEDS = 1000000;
 const BEST = "afkade.best";
@@ -151,9 +152,15 @@ function showEnd({ score, longest, wave, levels, biggest, coins }) {
   write(find("#end .under"), [
     isRecord && "A new best.",
     wave > WAVES ? `You cleared all six and got to wave ${wave}.` : `The swarm got you in wave ${wave} of ${WAVES}.`,
-    coins > 1 && `You paid ${coins} coins.`,
+    coins > 1 && `You paid ${coins} of ${COINS_PER_RUN} coins.`,
     levels > 0 && `You flew with ${build(levels)}.`,
   ].filter(Boolean).join(" "));
+}
+
+// The coins that are left, and those that were paid as empty places.
+function showPurse(coins) {
+  element("purse").replaceChildren(...Array.from({ length: COINS_PER_RUN }, (_, i) => create("i", "", i < COINS_PER_RUN - coins ? "" : "paid")));
+  element("purse").ariaLabel = `${COINS_PER_RUN - coins} of ${COINS_PER_RUN} coins left`;
 }
 
 function showNews(wave) {
@@ -201,6 +208,7 @@ function show(values) {
   if (wave !== before.wave) showNews(wave);
   if (phase === CHOOSING && (before.phase !== CHOOSING || picks !== before.picks)) showChoice(board);
   if (coins === 1 && (asking || ended) && !before.asking && !before.ended) settle(score);
+  if (coins !== before.coins) showPurse(coins);
   if (ended && !before.ended) showEnd(board);
   if (ship !== before.ship) showShip(ship);
   if (phase === FLYING && before.phase !== FLYING) remember(SHIP, ship);

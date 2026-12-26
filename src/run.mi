@@ -25,9 +25,9 @@ fn crowd_pace(wave int) f32
     let pace f32 = SPEED_SHARE[min(max(wave, 1), WAVES) - 1]
     min(MOST_SPEED, pace + endless(wave) * EXTRA_SPEED) as f32
 
-/// Whether a coin buys `wave` again. The endless waves take none.
-fn can_continue(wave int) bool
-    wave <= WAVES
+/// Whether another coin buys `wave` again after so many `coins`. The endless waves take none.
+fn can_continue(wave int, coins int) bool
+    wave <= WAVES and coins < COINS_PER_RUN
 
 /// Where the clocks of the Darters and the train of `wave` start again, in seconds.
 fn head_start(wave int) f32

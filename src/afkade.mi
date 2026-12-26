@@ -578,7 +578,7 @@ gpu frame
                 if not calm: slow = END_SLOW
                 phase = OVER
                 clock = 0.0
-                if can_continue(wave as int): count = CONTINUE_SECONDS
+                if can_continue(wave as int, coins as int): count = CONTINUE_SECONDS
             else if clock >= WAVE_SECONDS
                 phase = FINALE
                 clock = 0.0
