@@ -27,11 +27,11 @@ const OFFERS = 3
 const NO_CARD = -1
 
 // The three cards on the screen, in points. The page writes on them.
-const CARDS_LEFT = 150.0
-const CARD_TOP = 250.0
-const CARD_WIDTH = 300.0
-const CARD_HEIGHT = 240.0
-const CARD_STRIDE = 340.0
+const CARDS_LEFT = 220.0
+const CARD_TOP = 190.0
+const CARD_WIDTH = 240.0
+const CARD_HEIGHT = 354.0
+const CARD_STRIDE = 300.0
 
 fn place(upgrade int) int
     var value = 1

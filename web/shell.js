@@ -34,29 +34,32 @@ const UPGRADES = [
   ["Long Arc", "Sparks jump further from drone to drone."],
   ["Leap", "A chain that dies out jumps one wide gap."],
   ["Lure", "Drones notice you from further away."],
-  ["Undertow", "A discharge pulls the crowd in before it fires."],
-  ["Ram", "Fast flight builds a ram. It breaks drones before your armour does."],
+  ["Undertow", "A discharge pulls the crowd in first."],
+  ["Ram", "Fly fast to break drones before they hurt."],
   ["Plating", "One more armour plate."],
-  ["Tracer", "A discharge shoots ahead of you and lights what it hits."],
-  ["Mine", "A discharge leaves a charge behind. The next one sets it off."],
+  ["Tracer", "A discharge also shoots far ahead."],
+  ["Mine", "A discharge leaves a mine for the next one."],
 ];
 const TRACER = 6;
 const MINE = 7;
-const TRIPWIRE = "Tripwire: a line of fire between you and your mine.";
+const TRIPWIRE = "Tripwire: fire between you and your mine.";
 const LEVEL_BASE = 4;
 
 // What is new in each wave, shown while the wave starts.
 const NEWS = [
-  "Let them gather. Stay close to charge, then press.",
-  "Darters cross where the pink streak is. Amber Cells burst and carry a chain over gaps.",
-  "A Grounder. No chain passes its ring until your gun breaks it. White Insulators stop chains too.",
-  "Freight trains. Leave the track when it lights up. Red Brutes must be lit twice.",
-  "The flood, around a giant Grounder. This is the last wave.",
+  ["Gather them", "Stay close to charge, then press."],
+  ["Darters and Cells", "Dodge the pink streak. Amber Cells carry a chain over gaps."],
+  ["Grounder and Insulators", "No chain passes them. Your gun breaks the Grounder."],
+  ["Trains and Brutes", "Leave the track when it lights up. Light a Brute twice."],
+  ["The flood", "The last wave, around a giant Grounder."],
 ];
 const NEWS_SECONDS = 5;
+const LAST_SECONDS = 10;
+const DIGITS = 7;
 
 const element = (id) => document.getElementById(id);
 const number = (value) => Math.round(value).toLocaleString("en");
+const digits = (value) => String(Math.round(value)).padStart(DIGITS, "0");
 const level = (levels, upgrade) => Math.floor(levels / LEVEL_BASE ** upgrade) % LEVEL_BASE;
 const tier = (drones) => (drones < 100 ? 1 : drones < 1000 ? 2 : drones < 10000 ? 3 : 4);
 
@@ -82,75 +85,94 @@ function remember(name, value) {
   } catch {}
 }
 
-function paragraphs(...texts) {
-  return texts.filter(Boolean).map((text) => {
-    const line = document.createElement("p");
-    line.textContent = text;
-    return line;
-  });
+function create(tag, text, className = "") {
+  const made = document.createElement(tag);
+  made.className = className;
+  write(made, text);
+  return made;
 }
+
+// The lines around the letters are drawn from a second copy of the words.
+function write(target, text) {
+  if (target.textContent !== text) target.textContent = text;
+  if (target.classList.contains("ink")) target.dataset.words = text;
+}
+
+const find = (selector) => document.querySelector(selector);
 
 function build(levels) {
   const owned = UPGRADES.map(([name], upgrade) => [name, level(levels, upgrade)]).filter(([, count]) => count > 0);
   return owned.map(([name, count]) => (count > 1 ? `${name} ${count}` : name)).join(", ");
 }
 
-// A card says what the upgrade does, and what it does together with one the
-// player already has.
+// A card says what the upgrade does, or what it does together with one the player
+// already has. The game draws the levels.
 function describe(card, upgrade, levels) {
   const [name, effect] = UPGRADES[upgrade];
-  const owned = level(levels, upgrade);
   const partner = { [TRACER]: MINE, [MINE]: TRACER }[upgrade];
-  const pair = partner !== undefined && owned === 0 && level(levels, partner) > 0;
-  const title = document.createElement("h2");
-  title.textContent = name;
-  card.replaceChildren(title, ...paragraphs(effect, owned > 0 && `Level ${owned + 1}`, pair && TRIPWIRE));
+  const pair = partner !== undefined && level(levels, upgrade) === 0 && level(levels, partner) > 0;
+  card.replaceChildren(create("h2", name, "ink"), create("p", pair ? TRIPWIRE : effect));
 }
 
-function showChoice(board) {
-  const { finaleLit, picks, offers, levels } = board;
-  const cards = [...document.querySelectorAll(".card")];
-  cards.forEach((card, i) => describe(card, offers[i], levels));
-  element("won").textContent = `${number(finaleLit)} drones lit. Pick ${picks > 1 ? `${picks} upgrades` : "an upgrade"}.`;
+function showChoice({ wave, finaleLit, picks, offers, levels }) {
+  document.querySelectorAll(".card").forEach((card, i) => describe(card, offers[i], levels));
+  write(find("#choice .headline"), `Wave ${wave} clear`);
+  write(find("#choice .under"), `${number(finaleLit)} drones lit. Pick ${picks > 1 ? `${picks} upgrades` : "an upgrade"}.`);
 }
 
 function showEnd({ score, longest, plates, wave, levels, biggest }) {
-  const before = recall(BEST);
-  if (score > before) remember(BEST, score);
-  element("message").replaceChildren(...paragraphs(
+  const best = recall(BEST);
+  if (score > best) remember(BEST, score);
+  write(find("#end .headline"), plates > 0 ? "Yard cleared" : "Game over");
+  const results = [["Score", score], ["Best", Math.max(best, score)], ["Longest chain", longest], ["Biggest finale", biggest]];
+  find("#end dl").replaceChildren(...results.map(([name, value]) => {
+    const result = document.createElement("div");
+    result.append(create("dt", name), create("dd", number(value), "ink"));
+    return result;
+  }));
+  write(find("#end .under"), [
+    score > best && "A new best.",
     plates > 0 ? "You lit up all five waves." : `The swarm got you in wave ${wave} of ${WAVES}.`,
-    `Score ${number(score)}. Longest chain ${number(longest)}. Biggest finale ${number(biggest)}.`,
     levels > 0 && `You flew with ${build(levels)}.`,
-    score > before ? "Your best so far." : `Your best ${number(before)}.`,
-    "Press to fly again",
-  ));
+  ].filter(Boolean).join(" "));
 }
 
-let before = { phase: WAITING, chain: 0, plates: 0, picks: 0, levels: 0, ended: false, finaleLit: 0, ship: -1 };
+function showNews(wave) {
+  const [name, hint] = NEWS[wave - 1] ?? NEWS[0];
+  element("news").replaceChildren(create("p", name, "ink"), create("p", hint));
+}
+
+let before = { phase: WAITING, chain: 0, plates: 0, picks: 0, levels: 0, ended: false, finaleLit: 0, ship: -1, wave: 0 };
 
 function show(values) {
-  const [phase, seconds, score, chain, longest, plates, , , wave, picks, left, middle, right, , levels, biggest, ship] = values;
+  const [phase, seconds, score, chain, longest, plates, , , wave, picks, first, second, third, , levels, biggest, ship] = values;
   const playing = phase === FLYING || phase === FINALE;
   // The chain goes back to 0 when it is counted, so its last value is kept.
   const finaleLit = phase === FINALE ? Math.max(chain, before.finaleLit) : phase === CHOOSING ? before.finaleLit : 0;
   // The last chain of a lost run may still be burning, so the result waits.
   const ended = phase === OVER && chain === 0;
-  const board = { phase, score, chain, longest, plates, wave, picks, levels, biggest, finaleLit, ended, ship, offers: [left, middle, right] };
+  const board = { phase, score, chain, longest, plates, wave, picks, levels, biggest, finaleLit, ended, ship, offers: [first, second, third] };
 
-  element("score").hidden = phase === WAITING;
-  element("clock").hidden = phase !== FLYING;
+  const left = WAVE_SECONDS - seconds;
+  const waiting = phase === WAITING || ended;
+
+  element("meters").hidden = !playing;
   element("chain").hidden = chain === 0;
+  element("last").hidden = phase !== FLYING || left > LAST_SECONDS;
   element("news").hidden = phase !== FLYING || seconds > NEWS_SECONDS || chain > 0;
-  element("news").textContent = NEWS[wave - 1] ?? "";
   element("choice").hidden = phase !== CHOOSING;
-  element("title").hidden = phase !== WAITING;
-  element("ships").hidden = phase !== WAITING && !ended;
-  element("message").hidden = phase !== WAITING && !ended;
-  element("score").textContent = number(score);
-  element("clock").textContent = `Wave ${wave}   ${Math.ceil(WAVE_SECONDS - seconds)}`;
-  element("chain").textContent = number(chain);
+  element("end").hidden = !ended;
+  element("ships").hidden = !waiting;
+  element("press").hidden = !waiting;
+  write(find("#score .number"), digits(score));
+  write(find("#best .number"), digits(Math.max(recall(BEST), score)));
+  write(element("wave"), phase === FINALE ? "Finale" : `Wave ${wave}`);
+  write(element("last"), String(Math.ceil(left)));
+  write(find("#chain .number"), `x${number(chain)}`);
   element("chain").dataset.tier = tier(chain);
+  element("chain").classList.toggle("finale", phase !== FLYING);
 
+  if (wave !== before.wave) showNews(wave);
   if (phase === CHOOSING && (before.phase !== CHOOSING || picks !== before.picks)) showChoice(board);
   if (ended && !before.ended) showEnd(board);
   if (ship !== before.ship) showShip(ship);
@@ -165,16 +187,16 @@ function show(values) {
 }
 
 function showShip(chosen) {
-  element("ships").replaceChildren(...SHIPS.map((texts) => {
+  element("ships").replaceChildren(...SHIPS.map(([name, upgrade], ship) => {
     const label = document.createElement("div");
-    label.replaceChildren(...paragraphs(...texts));
+    if (ship === chosen) label.className = "chosen";
+    label.append(create("p", name, "ink"), create("p", upgrade));
     return label;
   }));
-  element("ships").children[chosen].className = "chosen";
 }
 
 function showMute() {
-  element("mute").textContent = sound.isMuted() ? "Sound off" : "Sound on";
+  write(element("mute"), sound.isMuted() ? "Sound off" : "Sound on");
 }
 
 element("mute").addEventListener("click", () => {
@@ -183,6 +205,7 @@ element("mute").addEventListener("click", () => {
 });
 document.addEventListener("pointerdown", sound.wake);
 showMute();
+for (const words of document.querySelectorAll(".ink")) write(words, words.textContent);
 
 /** The pixels of a picture, one number for each: red in the lowest byte, alpha in the highest. */
 async function texels(url) {

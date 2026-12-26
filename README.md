@@ -97,7 +97,7 @@ make serve                  # http://localhost:8000
 
 ```
 src/        the game, in Miri
-web/        the page around it: canvas, words, sound, styling, and the art
+web/        the page around it: canvas, words, sound, styling, fonts, and the art
 tools/      the player for the smoke check
 ```
 

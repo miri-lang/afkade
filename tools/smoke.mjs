@@ -32,10 +32,10 @@ const TILT = 0.6;
 // The middle of the third ship, as `src/ships.mi` places it, in points: the screen is
 // this many of them wide.
 const POINTS_ACROSS = 1280;
-const THIRD_SHIP = [756, 258];
+const THIRD_SHIP = [756, 350];
 
 // The middle of the first card, as `src/upgrades.mi` places it.
-const FIRST_CARD = [300, 370];
+const FIRST_CARD = [340, 367];
 
 function check(holds, problem) {
   if (holds) return;

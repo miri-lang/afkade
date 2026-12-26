@@ -19,7 +19,8 @@
 //   9. arcs     note the arcs of lightning that ended at a drone lit in this frame
 //  10. bolts    draw the arcs, their twigs and the sparks that fly off them
 //  11. bloom    spread the light of the fire and the bolts softly over the picture
-//  12. paint    one thread per pixel: put drones, threats, player and cards on it
+//  12. paint    one thread per pixel: put drones, threats and the player on it
+//  13. panels   lay the meters, the logo, the ships to choose from or the cards over it
 //
 // The game itself is flat. Heights exist only in the picture, from `scene` on.
 //
@@ -35,6 +36,7 @@ use local.art
 use local.bolts
 use local.kinds
 use local.light
+use local.panels
 use local.run
 use local.ships
 use local.swarm
@@ -50,7 +52,7 @@ use local.yard
 const DRONES = 100000
 const CELLS = 256 * 144
 const PIXELS = 1920 * 1080
-const ART_TEXELS = 2048 * 4608
+const ART_TEXELS = 2048 * 5632
 
 const CHANNELS = 4
 
@@ -279,6 +281,9 @@ gpu var arcs = Array<Atomic<i32>, ARCS * ARC_FIELDS>()
 gpu var spots = Array<f32, BLOOM_SPOTS>()
 gpu var bloom_rows = Array<f32, BLOOM_SPOTS>()
 gpu var bloom = Array<f32, BLOOM_SPOTS>()
+// The finished picture, and the same with the panels over it, for the canvas.
+// TODO: let the panels change `paint` in place when a pass may update its own elements.
+gpu var scene = Array<f32, PIXELS * 3>()
 gpu var paint = Array<f32, PIXELS * CHANNELS>()
 
 // From the page, which fills it once, before the first frame: a number that makes
@@ -1564,54 +1569,139 @@ gpu frame
         green = mix(green, 0.05, hit) + hurry * 0.6
         blue = mix(blue, 0.05, hit) + hurry * 0.15
 
-        // The ships to choose from, over a darker picture. The one a press would
-        // choose stands in light.
-        let point_x = ((pixel % SCREEN_WIDTH) as f32 + 0.5) / PIXELS_PER_POINT
-        let point_y = ((pixel / SCREEN_WIDTH) as f32 + 0.5) / PIXELS_PER_POINT
-        let offering = run_b[OFFERING] > 0.5
-        let ship = ship_under(point_x, point_y)
-        let chosen = ship == run_b[POINTED] as int
-        let u = (point_x - shown_x(max(ship, 0))) / SHOWN_SIZE + 0.5
-        let v = (point_y - SHIP_TOP - SHOWN_MIDDLE) / SHOWN_SIZE + 0.5
-        if offering
-            let shade = 0.35 if ship == NO_SHIP else 0.16
-            let lamp = falloff(apart(u, v, 0.5, 0.5), 0.75) * (0.55 if chosen else 0.1) * (0.0 if ship == NO_SHIP else 1.0)
-            red = red * shade + lamp
-            green = green * shade + lamp * 0.62
-            blue = blue * shade + lamp * 0.25
-        let on_ship = offering and ship != NO_SHIP and u > 0.0 and u < 1.0 and v > 0.0 and v < 1.0
-        let shown_copy = level_for(SHIP_TEXELS as f32 / (SHOWN_SIZE * PIXELS_PER_POINT))
-        let texel_x = (u * SHIP_TEXELS as f32 + ship_art_x(max(ship, 0)) as f32) / level_divisor(shown_copy) as f32 - 0.5
-        let texel_y = (v * SHIP_TEXELS as f32 + SHIP_ART_Y as f32) / level_divisor(shown_copy) as f32 - 0.5
-        // TODO: drop the cast when a conditional of constants can be an `f32`.
-        let light = (SPRITE_LIGHT if chosen else 0.6) as f32
-        var ship_red = 0.0
-        var ship_green = 0.0
-        var ship_blue = 0.0
-        var ship_solid = 0.0
-        let ship_corners = 4 if on_ship else 0
-        for corner in 0..ship_corners
-            let step_x = (corner % 2) as f32
-            let step_y = (corner / 2) as f32
-            let colour = art[texel_at((floor(texel_x) + step_x) as int, (floor(texel_y) + step_y) as int, shown_copy)]
-            let share = channel(colour, 3) * (1.0 - abs(step_x - fract(texel_x))) * (1.0 - abs(step_y - fract(texel_y)))
-            ship_red += channel(colour, 0) * share
-            ship_green += channel(colour, 1) * share
-            ship_blue += channel(colour, 2) * share
-            ship_solid += share
-        red = red * (1.0 - ship_solid) + ship_red * light
-        green = green * (1.0 - ship_solid) + ship_green * light
-        blue = blue * (1.0 - ship_solid) + ship_blue * light
+        scene[pixel * 3] = red
+        scene[pixel * 3 + 1] = green
+        scene[pixel * 3 + 2] = blue
 
-        // The cards, over a darker picture.
-        if run_b[PHASE] == CHOOSING
-            let card = card_under(point_x, point_y)
-            let lifted = card == card_under(frame.mouse_x * SCREEN_WIDTH as f32 / PIXELS_PER_POINT, frame.mouse_y * SCREEN_HEIGHT as f32 / PIXELS_PER_POINT)
-            let shade = 0.35 if card == NO_CARD else 0.12
-            let raise = 0.1 if card != NO_CARD and lifted else 0.03 if card != NO_CARD else 0.0
-            red = red * shade + raise
-            green = green * shade + raise * 1.3
-            blue = blue * shade + raise * 2.0
+    // 13. Panels.
+    forall pixel in 0..PIXELS
+        let x = ((pixel % SCREEN_WIDTH) as f32 + 0.5) / PIXELS_PER_POINT
+        let y = ((pixel / SCREEN_WIDTH) as f32 + 0.5) / PIXELS_PER_POINT
+        let base = pixel * CHANNELS
+        var red = scene[pixel * 3]
+        var green = scene[pixel * 3 + 1]
+        var blue = scene[pixel * 3 + 2]
+        let phase = run_b[PHASE]
+        let flying = phase == FLYING or phase == FINALE
+        let offering = run_b[OFFERING] > 0.5
+        let choosing = phase == CHOOSING
+        let levels = run_b[LEVELS] as int
+        let crackle = 0 if run_b[STILL] == 1.0 else run_b[TICK] as int / 4
+
+        // The choices stand over a darker picture. The ship a press would choose
+        // stands in light.
+        let ship = ship_under(x, y)
+        let chosen_ship = ship == run_b[POINTED] as int
+        if offering or choosing
+            red *= 0.3
+            green *= 0.3
+            blue *= 0.3
+        if offering and ship != NO_SHIP
+            let lamp = falloff(apart(x, y, shown_x(ship), SHIP_TOP + SHOWN_MIDDLE), SHOWN_SIZE * 0.75) * (0.55 if chosen_ship else 0.1)
+            red += lamp
+            green += lamp * 0.62
+            blue += lamp * 0.25
+
+        // The card this pixel is on, what it offers, and the card under the pointer.
+        let card = card_under(x, y)
+        let upgrade = offered(levels, max(card, 0), run_b[DRAW] as int) if choosing else 0
+        let chosen_card = card_under(frame.mouse_x * SCREEN_WIDTH as f32 / PIXELS_PER_POINT, frame.mouse_y * SCREEN_HEIGHT as f32 / PIXELS_PER_POINT)
+
+        var first_panel = 0
+        var end_panel = 0
+        if flying and near_meters(x, y): end_panel = PLATE_ICONS + most_plates(level(levels, PLATING)) as int
+        if offering
+            first_panel = LOGO if phase == WAITING else SHIP_ROW
+            end_panel = PICTURES
+        if choosing
+            first_panel = PICTURES
+            end_panel = PANELS
+        for panel in first_panel..end_panel
+            var piece = panel_piece(panel)
+            if piece == PLATE and (panel - PLATE_ICONS) as f32 >= run_b[PLATES]: piece = BROKEN_PLATE
+            if piece == FRAME and panel - FRAMES == chosen_card: piece = GOLD_FRAME
+            let width = panel_width(panel)
+            let height = width * PIECE_HEIGHT[piece] as f32 / PIECE_WIDTH[piece] as f32
+            var u = (x - panel_left(panel)) / width
+            var v = (y - panel_top(panel)) / height
+            if is_turned(panel)
+                u = 1.0 - u
+                v = 1.0 - v
+            let empty = panel == CHAIN_INK and (run_b[CHAIN] == 0.0 or phase == FINALE)
+            let shown = u > 0.0 and u < 1.0 and v > 0.0 and v < 1.0 and not empty
+            var texel_x = u * PIECE_WIDTH[piece] as f32 - 0.5
+            var texel_y = v * PIECE_HEIGHT[piece] as f32 - 0.5
+            // The ships and the pictures of the upgrades stand side by side in the art.
+            var beside = 0
+            if piece == SHIP_ART: beside = panel - SHIP_ROW
+            if piece == PICTURE: beside = upgrade % PICTURES_ACROSS + upgrade / PICTURES_ACROSS * ATLAS_WIDTH
+            let offset = beside * PIECE_WIDTH[piece] as int
+            // TODO: drop the cast when a conditional of constants can be an `f32`.
+            let light = (0.6 if piece == SHIP_ART and not chosen_ship else 1.0) as f32
+            var solid = 0.0
+            var piece_red = 0.0
+            var piece_green = 0.0
+            var piece_blue = 0.0
+            // TODO: put the loop inside an `if` when that works in kernels.
+            let corners = 4 if shown else 0
+            for corner in 0..corners
+                let step_x = (corner % 2) as f32
+                let step_y = (corner / 2) as f32
+                let colour = art[piece_texel(piece, floor(texel_x) + step_x, floor(texel_y) + step_y) + offset]
+                let share = channel(colour, 3) * (1.0 - abs(step_x - fract(texel_x))) * (1.0 - abs(step_y - fract(texel_y)))
+                piece_red += channel(colour, 0) * share
+                piece_green += channel(colour, 1) * share
+                piece_blue += channel(colour, 2) * share
+                solid += share
+            red = min(red, 1.0) * (1.0 - solid) + piece_red * light
+            green = min(green, 1.0) * (1.0 - solid) + piece_green * light
+            blue = min(blue, 1.0) * (1.0 - solid) + piece_blue * light
+
+        // The lightning in the tubes: how far the wave has come, and the charge.
+        if flying and near_meters(x, y)
+            let tube = CLOCK_TUBE if y < 360.0 else CHARGE_TUBE
+            let width = panel_width(tube)
+            let height = width * PIECE_HEIGHT[TUBE] as f32 / PIECE_WIDTH[TUBE] as f32
+            let u = (x - panel_left(tube)) / width
+            let v = (y - panel_top(tube)) / height
+            let passed = 1.0 if phase == FINALE else run_b[CLOCK] / WAVE_SECONDS
+            let filled = passed if tube == CLOCK_TUBE else run_b[CHARGE]
+            if in_glass(u, v)
+                let along = along_glass(u)
+                let light = tube_light(along, v, filled, tube * 8, crackle)
+                // Gold where it is newest. The clock starts in cyan.
+                let gold = clamp(along / max(filled, 0.01), 0.0, 1.0) if tube == CLOCK_TUBE else 1.0
+                red += light * mix(0.15, 1.0, gold)
+                green += light * mix(0.75, 0.68, gold)
+                blue += light * mix(0.9, 0.2, gold)
+            if tube == CHARGE_TUBE and filled >= 1.0
+                let away = from_box(x - 640.0, y - 654.0, 158.0, 24.0, 8.0)
+                let beat = 0.6 + 0.4 * cos(run_b[TIME] * 12.0)
+                let around = exp(max(away, 0.0) * -0.12) * beat * 0.7 if away > 0.0 else 0.0
+                red += around
+                green += around * 0.68
+                blue += around * 0.2
+
+        // Lightning runs around the chosen card, and pips on each card show the levels:
+        // those the player has, and blinking the one it would add.
+        if choosing and chosen_card != NO_CARD
+            let from_x = x - CARDS_LEFT - chosen_card as f32 * CARD_STRIDE - CARD_WIDTH * 0.5
+            let from_y = y - CARD_TOP - CARD_HEIGHT * 0.5
+            let away = from_box(from_x, from_y, CARD_WIDTH * 0.5, CARD_HEIGHT * 0.5, 14.0)
+            if away > -10.0 and away < 60.0
+                let light = card_light(away, atan2(from_y, from_x) / (2.0 * PI as f32) + 0.5, crackle)
+                red += light
+                green += light * 0.72
+                blue += light * 0.25
+        if choosing and card != NO_CARD
+            let pip = pip_at(x - CARDS_LEFT - card as f32 * CARD_STRIDE, y - CARD_TOP)
+            let owned = level(levels, upgrade)
+            let blink = fract(run_b[TIME] * 2.0) < 0.5
+            let lit = pip < owned or pip == owned and blink
+            if pip != NO_CARD
+                red = 1.0 if lit else 0.06
+                green = 0.8 if lit else 0.07
+                blue = 0.3 if lit else 0.12
 
         paint[base] = red
         paint[base + 1] = green

@@ -159,5 +159,6 @@ Everything tracked is published the moment it is pushed.
 - No agent transcripts, session logs or tool output.
 - No absolute paths under a home directory.
 - No comparisons with other languages by name.
-- Art and sound are committed only with their origin and licence recorded. For the
-  art that is `web/ART.md`; all rights to it are reserved, unlike the code.
+- Art, fonts and sound are committed only with their origin and licence recorded. For the
+  art that is `web/ART.md`; all rights to it are reserved, unlike the code. For the
+  fonts it is `web/FONTS.md`.

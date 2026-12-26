@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) Viacheslav Shynkarenko
+
+use system.math
+use system.testing.{assert, assert_eq}
+use local.arena
+use local.panels
+use local.upgrades
+
+fn height(panel int) f32
+    let piece = panel_piece(panel)
+    panel_width(panel) * PIECE_HEIGHT[piece] as f32 / PIECE_WIDTH[piece] as f32
+
+@test
+fn every_panel_is_inside_the_screen()
+    for panel in 0..PANELS
+        assert(panel_left(panel) >= 0.0)
+        assert(panel_top(panel) >= 0.0)
+        assert(panel_left(panel) + panel_width(panel) <= SCREEN_WIDTH as f32 / PIXELS_PER_POINT)
+        assert(panel_top(panel) + height(panel) <= SCREEN_HEIGHT as f32 / PIXELS_PER_POINT)
+
+@test
+fn every_corner_of_a_meter_is_near_the_meters()
+    for panel in 0..LOGO
+        let right = panel_left(panel) + panel_width(panel)
+        let bottom = panel_top(panel) + height(panel)
+        assert(near_meters(panel_left(panel), panel_top(panel)))
+        assert(near_meters(right, panel_top(panel)))
+        assert(near_meters(panel_left(panel), bottom))
+        assert(near_meters(right, bottom))
+    assert(not near_meters(640.0, 360.0))
+
+@test
+fn there_is_a_place_for_every_plate_a_hull_can_hold()
+    assert_eq(LOGO - PLATE_ICONS, most_plates(HIGHEST_LEVEL) as int)
+
+@test
+fn the_tubes_the_logo_and_the_middle_card_are_centred()
+    for panel in [CLOCK_TUBE, CHARGE_TUBE, LOGO, FRAMES + 1, PICTURES + 1]
+        assert_eq(panel_left(panel) + panel_width(panel) * 0.5, SCREEN_WIDTH as f32 / PIXELS_PER_POINT * 0.5)
+
+@test
+fn the_frame_of_a_card_covers_the_card()
+    for card in 0..OFFERS
+        assert_eq(card_under(panel_left(FRAMES + card) + 1.0, panel_top(FRAMES + card) + 1.0), card)
+    assert(abs(height(FRAMES) - CARD_HEIGHT) < 1.0)
+
+@test
+fn a_texel_beside_a_piece_is_its_nearest_one()
+    assert_eq(piece_texel(TUBE, -3.0, 0.0), piece_texel(TUBE, 0.0, 0.0))
+    assert_eq(piece_texel(TUBE, 9999.0, 1.0), piece_texel(TUBE, 623.0, 1.0))
+
+@test
+fn a_tube_is_dark_beyond_its_charge()
+    assert_eq(tube_light(0.8, 0.5, 0.5, 1, 0), 0.0)
+    assert(tube_light(0.4, 0.5, 0.5, 1, 0) > 0.2)
+
+@test
+fn an_empty_tube_is_dark()
+    assert_eq(tube_light(0.01, 0.5, 0.0, 1, 0), 0.0)
+
+@test
+fn the_glass_ends_at_the_caps()
+    assert_eq(along_glass(GLASS_LEFT), 0.0)
+    assert_eq(along_glass(GLASS_RIGHT), 1.0)
+    assert(not in_glass(0.05, 0.5))
+    assert(in_glass(0.5, 0.5))
+
+@test
+fn the_light_around_a_card_fades_with_distance()
+    assert(card_light(50.0, 0.3, 0) < card_light(5.0, 0.3, 0))
+
+@test
+fn a_card_has_a_pip_for_each_level()
+    for pip in 0..HIGHEST_LEVEL
+        let x = CARD_WIDTH * 0.5 + (pip as f32 - 1.0) * PIP_STRIDE
+        assert_eq(pip_at(x, PIP_DEPTH), pip)
+    assert_eq(pip_at(CARD_WIDTH * 0.5 + PIP_STRIDE * 2.0, PIP_DEPTH), NO_CARD)
+    assert_eq(pip_at(CARD_WIDTH * 0.5, PIP_DEPTH + PIP_SIZE + 1.0), NO_CARD)

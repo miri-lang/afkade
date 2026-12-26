@@ -3,7 +3,9 @@
 
 // The atlas: one picture that holds all the art, and where each piece lies in it.
 // The page loads it into a buffer. Below the full atlas the picture holds three
-// smaller copies, each half the size of the one before, for the wide view.
+// smaller copies, each half the size of the one before, for the wide view. Below them
+// lie the pieces of the interface, which are always shown at one size: `panels` says
+// where.
 
 use system.math
 

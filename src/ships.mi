@@ -15,7 +15,7 @@ const NO_SHIP = -1
 
 // The row, in points.
 const SHIPS_LEFT = 188.0
-const SHIP_TOP = 170.0
+const SHIP_TOP = 262.0
 const SHIP_WIDTH = 208.0
 const SHIP_HEIGHT = 210.0
 const SHIP_STRIDE = 232.0

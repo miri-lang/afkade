@@ -2,7 +2,8 @@
 
 `art.webp` holds all the art of the game in one picture: the floor of the freight
 yard, the rails, the containers and the machines. `src/art.mi` says where each piece
-lies in it. The lower part holds smaller copies for the wide view.
+lies in it. Below them are smaller copies for the wide view, and then the logo, the
+cards and the meters: `src/panels.mi` says where.
 
 | | |
 |---|---|
