@@ -73,3 +73,15 @@ fn one_drone_costs_less_than_a_plate()
 @test
 fn a_crowd_can_take_all_the_armour_but_not_more()
     assert_eq(worn(ARMOUR, 1000.0), 0.0)
+
+@test
+fn every_wave_is_harder_than_the_one_before()
+    for wave in 2..WAVES + 1
+        assert(full_crowd(wave) > full_crowd(wave - 1))
+        assert(drone_harm(wave) > drone_harm(wave - 1))
+        assert(crowd_pace(wave) >= crowd_pace(wave - 1))
+
+@test
+fn the_last_wave_holds_nothing_back()
+    assert_eq(drone_harm(WAVES), DAMAGE)
+    assert_eq(crowd_pace(WAVES), 1.0)

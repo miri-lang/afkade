@@ -11,6 +11,14 @@ use local.tuning
 fn full_crowd(wave int) int
     CROWDS[min(max(wave, 1), WAVES) - 1]
 
+/// What one drone takes from a plate in `wave`.
+fn drone_harm(wave int) f32
+    DAMAGE * HARM_SHARE[min(max(wave, 1), WAVES) - 1]
+
+/// How fast the crowd of `wave` gives chase, as a part of its full speed.
+fn crowd_pace(wave int) f32
+    SPEED_SHARE[min(max(wave, 1), WAVES) - 1]
+
 /// How many drones the arena holds `seconds` into `wave`.
 fn wanted_drones(wave int, seconds f32) int
     let share = OPENING_SHARE + (1.0 - OPENING_SHARE) * seconds / FULL_AT

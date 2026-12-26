@@ -529,7 +529,7 @@ gpu frame
                     firing = true
 
             // Harm wears down the ram first, then the armour.
-            var harm = touching * DAMAGE
+            var harm = touching * drone_harm(wave as int)
             let on_track = under_train(run_a[PLAYER_X], run_a[PLAYER_Y], train, track)
             let on_grounder = grounder > 0.0 and grounder_distance < body + PLAYER_RADIUS
             if safe <= 0.0 and (on_track or on_grounder): harm = 1.0
@@ -971,7 +971,7 @@ gpu frame
                 aim_y = ahead_y * speed
                 grip = UNDERTOW_GRIP
             else if phase == FLYING and distance < notice_radius(level(levels, LURE))
-                var speed = mix(SLOWEST, FASTEST, temper) * kind_pace(kind)
+                var speed = mix(SLOWEST, FASTEST, temper) * kind_pace(kind) * crowd_pace(wave)
                 let shocked = run_b[SAFE] > SAFE_SECONDS - SHOCK_SECONDS
                 if shocked and distance < SHOCK_RADIUS: speed = -SHOCK_SPEED
                 aim_x = ahead_x * speed
