@@ -3,8 +3,8 @@
 
 /* The origin and the licence of the fonts are in FONTS.md. */
 @font-face {
-  font-family: Knewave;
-  src: url("knewave.ttf") format("truetype");
+  font-family: "Afkade Ink";
+  src: url("afkade-ink.woff2") format("woff2");
 }
 
 @font-face {
@@ -79,15 +79,14 @@ h1 {
   z-index: 0;
   display: inline-block;
   padding: 0 0.16em;
-  font-family: Knewave, sans-serif;
+  font-family: "Afkade Ink", sans-serif;
   font-weight: 400;
   line-height: 1.2;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
+    text-transform: uppercase;
   white-space: pre;
   color: transparent;
   background: var(--neon) text;
-  -webkit-text-stroke: 0.2em transparent;
+  -webkit-text-stroke: 0.19em transparent;
 }
 
 .ink::before, .ink::after {
@@ -99,11 +98,11 @@ h1 {
 
 .ink::before {
   color: #07060d;
-  -webkit-text-stroke: 0.13em #07060d;
+  -webkit-text-stroke: 0.12em #07060d;
 }
 
 .ink::after {
-  background: linear-gradient(#fffdf2 30%, #ffe39a 55%, #ffab2e 80%) text;
+  background: linear-gradient(#fffdf2 35%, #ffeab0 60%, #ffb640 85%) text;
   -webkit-text-stroke: 0;
 }
 
