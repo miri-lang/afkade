@@ -10,11 +10,23 @@
 <meta name="author" content="Viacheslav Shynkarenko">
 <link rel="icon" href="data:,">
 <link rel="preload" href="afkade-ink.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="machine.webp" as="image" type="image/webp">
 <link rel="stylesheet" href="shell.css">
 </head>
 <body>
 <main>
-<div id="cabinet">
+<div id="machine">
+<div class="light tube" style="--x: 1890; --y: 1208"></div>
+<div class="light tube" style="--x: 3548; --y: 1202"></div>
+<div class="light tube" style="--x: 1661; --y: 1602"></div>
+<div class="light tube" style="--x: 3721; --y: 990"></div>
+<div class="light tube" style="--x: 1888; --y: 524"></div>
+<div class="light tube" style="--x: 3549; --y: 524"></div>
+<div class="light sign" style="--x: 2720; --y: 433"></div>
+<div class="light slot" style="--x: 2754; --y: 2448"></div>
+<div id="buttons"></div>
+<div id="coin" hidden><i></i><s></s><s></s><s></s><s></s><i></i><b></b></div>
+<div id="game">
 <canvas id="screen" aria-label="Afkade"></canvas>
 <h1>Afkade</h1>
 <div id="meters" hidden>
@@ -40,7 +52,10 @@
 <p id="press" class="ink" hidden>Press to fly</p>
 <p id="best" hidden></p>
 <button id="mute" class="ink" type="button"></button>
+<p id="invite" class="ink">Insert coin</p>
 </div>
+</div>
+<button id="insert" type="button" aria-label="Insert coin"></button>
 <p id="notice" role="alert" hidden></p>
 </main>
 <script type="module" src="shell.js"></script>

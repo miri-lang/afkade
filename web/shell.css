@@ -20,21 +20,112 @@ html, body {
   font: 1.1rem/1.5 Barlow, sans-serif;
 }
 
-main {
-  display: grid;
-  height: 100%;
-  place-items: center;
+body { overflow: hidden; }
+
+/* The painting of the machine. The part around the screen and the coin door lies over
+   it once more, twice as sharp, for when the view is close. */
+@property --shade { syntax: "<color>"; inherits: false; initial-value: transparent; }
+#machine {
+  transition: --shade 0.8s;
+  position: absolute;
+  width: calc(5440 * var(--u));
+  height: calc(3060 * var(--u));
+  background:
+    linear-gradient(var(--shade), var(--shade)),
+    url("machine-near.webp") calc(1640 * var(--u)) calc(560 * var(--u)) / calc(2160 * var(--u)) no-repeat,
+    url("machine.webp") 0 0 / 100% no-repeat;
+  transform-origin: 0 0;
+  will-change: transform;
 }
+
+/* On a tall window the painting ends before the window does, so it fades out. */
+#machine::before, #machine::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 8%;
+  background: linear-gradient(#07070f, transparent);
+}
+#machine::after { inset: auto 0 0; rotate: 180deg; }
+
+#insert {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+#insert:disabled { cursor: default; }
+
+/* The lamps of the machine flicker, each in its own time. */
+.light, #buttons, #coin {
+  position: absolute;
+  pointer-events: none;
+}
+.light {
+  left: calc((var(--x) - var(--wide) / 2) * var(--u));
+  top: calc((var(--y) - var(--high) / 2) * var(--u));
+  width: calc(var(--wide) * var(--u));
+  height: calc(var(--high) * var(--u));
+  background: radial-gradient(closest-side, var(--colour), transparent);
+  mix-blend-mode: plus-lighter;
+  opacity: 0.35;
+  animation: flicker 2.3s infinite;
+}
+.tube { --wide: 420; --high: 560; --colour: #ffb84a99; }
+.sign { --wide: 1900; --high: 560; --colour: #b04dff66; animation-duration: 3.7s; }
+.slot { --wide: 520; --high: 380; --colour: #ffa53099; animation: beckon 1.1s ease-in-out infinite alternate; }
+.light:nth-child(2n) { animation-delay: -0.9s; }
+.light:nth-child(3n) { animation-delay: -1.6s; }
+/* While somebody plays they stay in the background, except when a chain makes them flare. */
+.playing .light { animation: none; opacity: 0; }
+.playing #machine { --shade: #07060d66; }
+@keyframes flicker { 0%, 100% { opacity: 0.35; } 8% { opacity: 0.6; } 11% { opacity: 0.25; } 14% { opacity: 0.55; } 40% { opacity: 0.3; } 71% { opacity: 0.5; } 74% { opacity: 0.3; } }
+@keyframes beckon { from { opacity: 0.1; } to { opacity: 0.9; } }
+
+/* The buttons light up under a press. */
+#buttons {
+  left: calc(2920 * var(--u));
+  top: calc(1820 * var(--u));
+  width: calc(760 * var(--u));
+  height: calc(280 * var(--u));
+  background: radial-gradient(closest-side, #ffd98acc, transparent);
+  mix-blend-mode: plus-lighter;
+  opacity: 0;
+}
+
+/* Two faces with metal between them, and the rim for when it is seen from the side. It
+   waits in front of the slot. */
+#coin {
+  left: calc(2554 * var(--u));
+  top: calc(2395 * var(--u));
+  z-index: 1;
+  width: calc(110 * var(--u));
+  height: calc(110 * var(--u));
+  transform-style: preserve-3d;
+}
+#coin > * { position: absolute; inset: 0; border-radius: 50%; transform: translateZ(calc(var(--deep) * var(--u))); }
+#coin i { --deep: 4; background: url("coin.webp") center / 100%; }
+#coin i:nth-of-type(2) { --deep: -4; }
+#coin s { --deep: 2.7; background: radial-gradient(closest-side, #6d4713 93%, #e0b64f 95%); }
+#coin s:nth-of-type(2) { --deep: 0.9; }
+#coin s:nth-of-type(3) { --deep: -0.9; }
+#coin s:nth-of-type(4) { --deep: -2.7; }
+#coin b { inset-inline: calc(50.5 * var(--u)); border-radius: 0; background: repeating-linear-gradient(#f3cf6d 0 5%, #a97a2a 5% 6.5%); transform: rotateY(90deg); }
 
 /* The game lays its picture out in points, 1280 wide and 720 high, and so does the
    page: `--pt` is one of them. The panels under the words are drawn by the game, at the
    places `src/panels.mi` gives. */
-#cabinet {
+#game {
   --pt: 0.078125cqw;
-  position: relative;
-  width: min(100vw, 100vh * 16 / 9);
-  aspect-ratio: 16 / 9;
+  position: absolute;
+  left: calc(1999 * var(--u));
+  top: calc(843 * var(--u));
+  width: calc(1440 * var(--u));
+  height: calc(810 * var(--u));
   overflow: hidden;
+  background: #000;
+  box-shadow: 0 0 calc(130 * var(--u)) #b13cff40;
   container-type: inline-size;
   user-select: none;
 }
@@ -68,7 +159,7 @@ h1 {
 }
 
 #meters, #choice, #end { inset: 0; }
-#cabinet p, #cabinet dl, #cabinet h2 { margin: 0; }
+#game p, #game dl, #game h2 { margin: 0; }
 
 /* Neon ink: letters from white to gold, a black line around them, and a neon line
    around that. Each is one copy of the words. The lowest is the neon one: a browser
@@ -82,7 +173,7 @@ h1 {
   font-family: "Afkade Ink", sans-serif;
   font-weight: 400;
   line-height: 1.2;
-    text-transform: uppercase;
+  text-transform: uppercase;
   white-space: pre;
   color: transparent;
   background: var(--neon) text;
@@ -161,9 +252,15 @@ h1 {
 
 #press { left: 50%; top: calc(560 * var(--pt)); translate: -50% 0; rotate: -3deg; font-size: calc(48 * var(--pt)); animation: blink 1.1s steps(2, jump-none) infinite; }
 @keyframes blink { from { opacity: 1; } to { opacity: 0.25; } }
-@media (prefers-reduced-motion: reduce) { #press { animation: none; } }
 
-#cabinet #best { top: calc(632 * var(--pt)); width: 100%; text-align: center; font-size: calc(20 * var(--pt)); color: #8fdcec; pointer-events: none; }
+/* Until a coin is in, the screen only asks for one. */
+#invite { position: absolute; left: 50%; top: 50%; translate: -50% -50%; rotate: -3deg; font-size: calc(130 * var(--pt)); animation: blink 1.4s steps(2, jump-none) infinite; }
+#invite.paid { animation: none; }
+body:not(.playing) #game { pointer-events: none; }
+body:not(.playing) #game > :not(canvas, #invite), .playing #invite { display: none; }
+@media (prefers-reduced-motion: reduce) { #press, #invite, .light { animation: none; } }
+
+#game #best { top: calc(632 * var(--pt)); width: 100%; text-align: center; font-size: calc(20 * var(--pt)); color: #8fdcec; pointer-events: none; }
 
 #mute {
   position: absolute;
@@ -175,6 +272,12 @@ h1 {
 }
 
 #notice {
+  position: absolute;
+  inset: auto 0 6%;
+  box-sizing: border-box;
+  margin: 0 auto;
+  border: 2px solid #a45cff;
+  background: #07060dee;
   max-width: 32rem;
   padding: 1rem;
 }

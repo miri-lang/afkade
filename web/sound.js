@@ -65,6 +65,14 @@ export function boom(tier) {
   for (let i = 0; i < tier; i++) tone(note(8 + i * 2), note(8 + i * 2), 0.5, 0.3, "triangle", i * 0.05);
 }
 
+/** A coin: it rings, falls through, and the machine wakes up. */
+export function coin() {
+  tone(2100, 2080, 0.5, 0.5, "sine");
+  tone(3150, 3120, 0.35, 0.25, "sine", 0.02);
+  tone(160, 60, 0.12, 0.8, "square", 0.22);
+  for (let i = 0; i < 6; i++) tone(note(6 + i), note(6 + i), 0.3, 0.35, "triangle", 0.4 + i * 0.09);
+}
+
 export const hit = () => tone(140, 40, 0.3, 0.9, "sawtooth");
 export const pick = () => [0, 2, 4].forEach((step, i) => tone(note(10 + step), note(10 + step), 0.25, 0.4, "triangle", i * 0.07));
 export const lost = () => tone(220, 40, 1.2, 0.8, "sawtooth");

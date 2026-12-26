@@ -7,6 +7,7 @@
 // AGENTS.md.
 
 import { mount } from "./miri-gpu.js";
+import * as cabinet from "./cabinet.js";
 import * as sound from "./sound.js";
 
 const WAITING = 0;
@@ -65,7 +66,8 @@ const level = (levels, upgrade) => Math.floor(levels / LEVEL_BASE ** upgrade) % 
 const tier = (drones) => (drones < 100 ? 1 : drones < 1000 ? 2 : drones < 10000 ? 3 : 4);
 
 function explain(message) {
-  element("cabinet").hidden = true;
+  element("insert").hidden = true;
+  element("invite").hidden = true;
   element("notice").textContent = message;
   element("notice").hidden = false;
 }
@@ -180,7 +182,10 @@ function show(values) {
   if (ship !== before.ship) showShip(ship);
   if (phase === FLYING && before.phase !== FLYING) remember(SHIP, ship);
 
-  if (tier(chain) > tier(before.chain)) sound.boom(tier(chain));
+  if (tier(chain) > tier(before.chain)) {
+    sound.boom(tier(chain));
+    cabinet.surge(tier(chain));
+  }
   else if (chain > before.chain) sound.climb(chain);
   if (levels !== before.levels && levels > 0) sound.pick();
   if (phase === OVER && before.phase === FLYING) sound.lost();
@@ -233,6 +238,8 @@ async function start() {
   settings.initialData = [Math.floor(Math.random() * MOST_SEEDS), calm ? 1 : 0, Math.min(recall(SHIP), SHIPS.length - 1)];
   manifest.buffers.find(({ name }) => name === "art").initialData = await texels("art.webp");
   await mount(element("screen"), manifest, { statsBuffer: "board", statsHz: 20, onStats: show });
+  await cabinet.arrived;
+  cabinet.greet();
 }
 
 start().catch((error) => {

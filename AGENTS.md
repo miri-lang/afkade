@@ -52,6 +52,7 @@ never a reason to move the work into JavaScript.
 
 | The page | The kernels |
 |---|---|
+| The arcade machine around the screen, its coin and the way in | Whether anybody is at the screen yet |
 | The words over the picture | Where a card is, what it offers, which one was picked |
 | Sounds, chosen from how `board` changed | When a chain grows, a plate breaks, a wave ends |
 | Storage: best score, sound on or off | The score |
@@ -61,7 +62,8 @@ They meet in four places only:
 
 - `settings`, a buffer the page fills once, before the first frame: a seed,
   whether the player asked for less motion, and the ship flown last time.
-- The pointer, which the driver hands to every frame.
+- The pointer, which the driver hands to every frame. The page keeps it off the screen
+  until a coin is in, and the game shows its title once it has arrived.
 - `art`, a buffer the page fills once with the pixels of `web/art.webp`. It decodes
   the picture and nothing more: the kernels decide what is drawn from it, and where.
 - `board`, a buffer the page reads some 20 times a second. It is a few frames

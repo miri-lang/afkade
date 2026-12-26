@@ -6,6 +6,10 @@ lies in it. Below them are smaller copies for the wide view, then the logo, the 
 and the meters (`src/panels.mi` says where), and at last the city below the yard and
 the side of its platform.
 
+`machine.webp` is the arcade machine around the game, `machine-near.webp` its middle once
+more and sharper, and `coin.webp` the coin. `web/cabinet.js` says where the screen and
+the slot are in the painting.
+
 | | |
 |---|---|
 | Made by | Viacheslav Shynkarenko, 2026 |

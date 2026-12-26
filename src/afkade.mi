@@ -146,7 +146,10 @@ const STILL = 65
 // How much a hit still shows, and 1 while a press would pay off.
 const HURT = 66
 const PROMPT = 67
-const RUN_FIELDS = 68
+// 1 once the pointer has been on the screen. Until then nobody is at the machine, and
+// the picture shows only the yard.
+const AWAKE = 68
+const RUN_FIELDS = 69
 
 // The values of `PHASE`.
 const WAITING = 0.0
@@ -591,7 +594,8 @@ gpu frame
             grounder = 0.0
             dart = 0.0
 
-        let offering = phase == WAITING or phase == OVER and chain == 0.0 and clock > CURTAIN_SECONDS
+        let awake = run_a[AWAKE] > 0.5 or frame.hovering
+        let offering = phase == WAITING and awake or phase == OVER and chain == 0.0 and clock > CURTAIN_SECONDS
         var ship_pointed = ship
         if offering and under != NO_SHIP: ship_pointed = under as f32
 
@@ -755,6 +759,8 @@ gpu frame
             1.0
         else
             0.0
+
+        run_b[AWAKE] = 1.0 if awake else 0.0
 
         board[0] = phase
         board[1] = clock
