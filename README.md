@@ -99,7 +99,7 @@ make serve                  # http://localhost:8000
 
 ```
 src/        the game, in Miri
-web/        the page around it: the arcade machine, words, sound, styling, fonts, and the art
+web/        the page around it: the arcade machine, words, sound, music, styling, fonts, and the art
 tools/      the player for the smoke check
 ```
 

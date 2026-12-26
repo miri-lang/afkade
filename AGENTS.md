@@ -55,6 +55,7 @@ never a reason to move the work into JavaScript.
 | The arcade machine around the screen, its coin and the way in | Whether anybody is at the screen yet |
 | The words over the picture | Where a card is, what it offers, which one was picked |
 | Sounds, chosen from how `board` changed | When a chain grows, a plate breaks, a wave ends |
+| Music, from the start of a run to its end | When a run starts, pauses for a choice and ends |
 | Storage: best score, sound on or off | The score |
 | Calls to a leaderboard | Everything that is drawn on the canvas |
 
@@ -164,3 +165,6 @@ Everything tracked is published the moment it is pushed.
 - Art, fonts and sound are committed only with their origin and licence recorded. For the
   art that is `web/ART.md`; all rights to it are reserved, unlike the code. For the
   fonts it is `web/FONTS.md`.
+- The songs are not here: their licence does not let others download them from a repository.
+  `make build MUSIC=folder` adds them to a build, and `web/music.js` says what the folder
+  holds. Without them the game has its sounds and no music, and that has to keep working.

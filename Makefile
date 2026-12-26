@@ -10,6 +10,8 @@
 MIRI ?= miri
 DENO ?= deno
 PORT ?= 8000
+# A folder with the songs of the game, which are not published here: see web/music.js.
+MUSIC ?=
 -include local.mk
 
 SOURCES := $(shell find src -name '*.mi')
@@ -38,6 +40,8 @@ build:
 	@mkdir -p $(BUNDLE) $(SITE)
 	$(MIRI) build --release --target web-gpu --out $(BUNDLE) src/afkade.mi
 	cp web/* $(BUNDLE)/miri-gpu.js $(BUNDLE)/afkade.json $(SITE)/
+	@rm -rf $(SITE)/music && mkdir $(SITE)/music
+	$(if $(MUSIC),cp $(MUSIC)/* $(SITE)/music/,echo '[]' > $(SITE)/music/songs.json)
 
 # Needs Deno and a GPU.
 smoke: build

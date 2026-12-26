@@ -26,6 +26,16 @@ export function wake() {
   context.resume();
 }
 
+/** Where other sound goes so that it can be switched off with this one, or `null` before `wake`. */
+export const channel = () => output;
+
+// A game that nobody sees stands still, and so does its sound.
+document.addEventListener("visibilitychange", () => {
+  if (context === null) return;
+  if (document.hidden) context.suspend();
+  else context.resume();
+});
+
 export const isMuted = () => muted;
 
 export function mute(wanted) {
