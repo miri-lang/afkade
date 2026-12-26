@@ -24,8 +24,8 @@ fn the_row_is_in_the_middle_of_the_screen()
 
 @test
 fn the_art_of_every_ship_is_inside_the_atlas()
-    assert(ship_art_x(SHIPS - 1) + SHIP_TEXELS <= ATLAS_WIDTH)
-    assert(SHIP_ART_Y + SHIP_TEXELS <= ATLAS_HEIGHT)
+    assert(ship_art_x(SHIPS - 1) + SHIP_TEXELS <= SHEET_WIDTH)
+    assert(SHIP_ART_Y + SHIP_TEXELS <= SHEET_HEIGHT[SHIP_SHEET])
 
 @test
 fn a_ship_turns_with_its_flight_and_keeps_its_side_when_slow()

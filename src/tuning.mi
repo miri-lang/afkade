@@ -99,7 +99,7 @@ const DARTERS = 240
 const LOTS = 1000
 const CELLS_FROM = 2
 const CELL_LOTS = 6
-const INSULATORS_FROM = 3
+const INSULATORS_FROM = 4
 const INSULATOR_LOTS = 8
 const BRUTES_FROM = 4
 // A Cell that bursts throws this many sparks, this far.
@@ -130,13 +130,31 @@ const GIANT_RING = 420.0
 const GIANT_LIFE = 110.0
 
 // The freight train, after its track has lit up.
-const TRAINS_FROM = 4
+const TRAINS_FROM = 2
 const TRAIN_EVERY = 9.0
 const TRAIN_WARNING = 1.6
 const TRAIN_SPEED = 2200.0
 const TRAIN_LENGTH = 1600.0
 const TRAIN_HALF_WIDTH = 55.0
 const TRAIN_HEIGHT = 90.0
+
+// The hot beam of the dunes. A thin ray shows where it will start, some way from the player.
+// Then it burns, and hunts the player: slower than the ship, and slow to turn.
+const SWEEP_EVERY = 8.0
+const SWEEP_WARNING = 1.6
+const SWEEP_SECONDS = 5.0
+const SWEEP_DISTANCE = 340.0
+const SWEEP_SPEED = 330.0
+const SWEEP_GRIP = 1.6
+const SWEEP_REACH = 42.0
+const SWEEP_OPENS = 0.25
+// How far to the side and how high in the picture it comes from, and its light: on the floor
+// around it, and on what it leaves behind.
+const BEAM_SIDE = 700.0
+const BEAM_HEIGHT = 1100.0
+const BEAM_WIDTH = 7.0
+const BEAM_HALO = 34.0
+const BEAM_HEAT = 26.0
 
 // A chain that reaches a new tier shakes the picture. A long one also slows the
 // world for a moment.
@@ -163,11 +181,13 @@ const KIND_SIZE [f32; 5] = [10.0, 26.0, 22.0, 21.0, 52.0]
 const PLAYER_SIZE = 50.0
 const GROUNDER_SCALE = 3.6
 
-// The night: the light everywhere, the lamps, how dark a shadow and each wall is, and
+// The night: the light everywhere on each map, the lamps, how dark a shadow and each wall is, and
 // what a burning crowd adds.
-const NIGHT_RED = 0.62
-const NIGHT_GREEN = 0.52
-const NIGHT_BLUE = 0.78
+const NIGHT_RED [f32; 2] = [0.62, 0.8]
+const NIGHT_GREEN [f32; 2] = [0.52, 0.76]
+const NIGHT_BLUE [f32; 2] = [0.78, 0.95]
+// One in so many mirrors of the dunes catches the light.
+const BRIGHT_MIRRORS = 0.2
 const LAMP_REACH = 420.0
 const LAMP_POWER = 1.6
 const SHADE = 0.3
@@ -176,8 +196,8 @@ const WALL_Y_LIGHT = 0.8
 const FIRE_RED = 3.2
 const FIRE_GREEN = 2.3
 const FIRE_BLUE = 0.8
-// The platform the yard stands on, and the city below it: how deep its side is and how
-// wide its art, how bright both are, the haze between, and how far the city moves with
+// The ground a map is on, and the land below it: how deep its side is and how
+// wide its art, how bright both are, the haze between, and how far the land moves with
 // the camera.
 const PLATFORM_DEPTH = 225.0
 const PLATFORM_LENGTH = 400.0
@@ -283,3 +303,7 @@ const END_SLOW = 0.5
 const CHAR_RATE = 1.6
 const CHAR_SECONDS = 14.0
 const CHAR_SHADE = 0.5
+// Sand that burns breaks into slabs about this wide, and the cracks between them glow.
+const SLAB = 26.0
+const CRACK_GLOW = 4.5
+const MOLTEN = 1.9

@@ -15,13 +15,14 @@ const BOARD = [
   "phase", "seconds", "score", "chain", "longest", "plates", "charge", "alive",
   "wave", "picks", "left", "middle", "right", "card", "levels", "biggest",
   "ship", "train", "fired", "mites", "darters", "cells", "insulators", "brutes",
+  "map",
 ];
 export const PHASE = { waiting: 0, flying: 1, finale: 2, over: 3, choosing: 4 };
 
 /**
  * Mounts the game in `site` and returns the controls to play it with.
  * `settings` is what the page would tell it: a seed, 1 for less motion, and a ship.
- * `art` is the atlas as the page would hand it over. Without it the yard is black.
+ * `art` is the sheets as the page would hand them over. Without it the maps are black.
  */
 export async function openStage(site, settings = [0, 0, 0], art = null) {
   const { mount } = await import(pathToFileURL(resolve(site, "miri-gpu.js")).href);

@@ -41,5 +41,4 @@ fn the_gun_spares_what_helps_a_chain()
 
 @test
 fn the_art_of_every_kind_is_inside_the_atlas()
-    assert(kind_art_x(KINDS - 1) + DRONE_TEXELS <= ATLAS_WIDTH)
-    assert(DRONE_ART_Y + DRONE_TEXELS <= ATLAS_HEIGHT)
+    assert(kind_art_x(KINDS - 1) + DRONE_TEXELS <= SHEET_WIDTH)

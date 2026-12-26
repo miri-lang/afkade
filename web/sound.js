@@ -168,4 +168,10 @@ export function over() {
 
 export const discharge = () => play("discharge", 1.6);
 export const train = () => play("train", 0.8);
+
+/** The hot beam: it charges up, then burns. */
+export function beam() {
+  if (!play("beam", 0.8)) tone(90, 700, 1.6, 0.35, "sawtooth");
+}
+
 export const won = () => play("wave-won");

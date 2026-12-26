@@ -7,9 +7,8 @@
 [Miri](https://miri-lang.org) is a general-purpose compiled language with GPU
 programming built in.
 
-Afkade is a browser game in the making. Thousands of drones chase you through a
-freight yard at night, around its stacks of containers, and where you fly decides
-how tightly they pack. Stay close to them to build up charge, then press: a spark
+Afkade is a browser game in the making. Thousands of drones chase you through
+the night, and where you fly decides how tightly they pack. Stay close to them to build up charge, then press: a spark
 jumps from drone to drone until it meets a gap.
 
 A run is five waves of 60 seconds. Each ends in a finale that lights whatever you
@@ -17,6 +16,10 @@ have gathered, and the bigger the crowd, the more upgrades you pick for the next
 wave: sparks that leap over gaps, a mine that waits for your next discharge, an
 undertow that pulls the crowd in. Clear all five and the waves go on, each harder
 than the one before, until the swarm gets you.
+
+The run leads through different places, each with drones and a danger of its own. A
+freight train cuts through the crowd in Halcyon Yard. In Glass Dunes a hot beam hunts
+you, and you can drag it through the swarm.
 
 Four ships are there to choose from, each with an upgrade of its own. The crowd is not
 all alike either: Cells burst and carry a chain over gaps, Insulators stop it, and a
@@ -26,8 +29,7 @@ Every drone, collision, spark and pixel is computed by
 [Miri](https://miri-lang.org) code running on the GPU, on state that stays
 there. There is nothing to install: it runs in a browser with WebGPU.
 
-**Status: a prototype.** A full run can be played, in the first painted version of
-the yard. It is steered with the pointer only.
+**Status: a prototype.** A full run can be played, in two places so far. It is steered with the pointer only.
 
 ## What the code looks like
 

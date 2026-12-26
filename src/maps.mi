@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) Viacheslav Shynkarenko
+
+// The maps a run leads through, and what stands on them. Each is a list of stacks, boxes on
+// the floor, and one of lamps:
+//
+//   Halcyon Yard   stacks of containers, and the rails of the freight train between them
+//   Glass Dunes    huts of sandstone, and banks of mirrors, whose roofs slope to the front
+
+use system.math
+use local.arena
+use local.tuning
+use local.view
+
+const YARD = 0
+const DUNES = 1
+const MAPS = 2
+
+// The map of each of the first waves.
+const MAP_OF_WAVE = [0, 0, 1, 1, 1]
+
+// The stacks, one column of these lists for each, those of one map after those of the
+// other. `FIRST_STACK` says where each map begins, and at last where the lists end. Places and sizes are in cells of
+// the grid, heights in arena units.
+const STACKS = 126
+const FIRST_STACK = [0, 63, 126]
+const STACK_COLUMN = [46, 46, 134, 142, 146, 84, 88, 148, 152, 44, 198, 126, 126, 23, 31, 35, 241, 245, 74, 78, 101, 169, 13, 13, 9, 17, 21, 28, 32, 76, 80, 164, 62, 102, 219, 106, 151, 173, 22, 237, 206, 108, 195, 241, 225, 227, 200, 128, 10, 50, 205, 210, 198, 177, 134, 102, 47, 220, 92, 183, 47, 166, 233, 228, 228, 232, 187, 187, 187, 39, 39, 35, 153, 157, 157, 15, 19, 75, 71, 71, 158, 158, 162, 98, 94, 94, 189, 193, 189, 50, 50, 54, 38, 38, 38, 163, 189, 11, 137, 153, 239, 204, 221, 46, 103, 127, 149, 13, 105, 96, 7, 230, 117, 188, 82, 213, 227, 216, 226, 111, 173, 125, 146, 12, 71, 134]
+const STACK_ROW = [17, 21, 54, 54, 58, 79, 87, 95, 99, 86, 129, 121, 125, 118, 118, 122, 87, 95, 50, 54, 82, 45, 10, 14, 82, 82, 86, 43, 51, 10, 14, 9, 135, 122, 55, 59, 120, 100, 101, 120, 99, 40, 56, 134, 6, 17, 36, 92, 134, 40, 80, 3, 7, 79, 4, 18, 62, 103, 39, 56, 133, 131, 63, 30, 40, 50, 21, 31, 41, 14, 24, 34, 37, 47, 57, 64, 74, 28, 38, 48, 105, 115, 125, 84, 94, 104, 90, 100, 110, 71, 81, 91, 109, 119, 129, 76, 60, 11, 85, 12, 10, 67, 7, 54, 134, 30, 27, 131, 60, 10, 27, 63, 117, 129, 79, 31, 110, 97, 77, 20, 88, 19, 135, 117, 107, 131]
+const STACK_COLUMNS = [16, 8, 8, 8, 4, 4, 4, 8, 8, 8, 16, 16, 8, 8, 8, 4, 4, 4, 8, 8, 8, 16, 16, 8, 8, 8, 4, 4, 4, 8, 8, 8, 16, 8, 4, 4, 8, 8, 16, 8, 4, 4, 8, 8, 16, 8, 4, 4, 8, 8, 16, 8, 4, 4, 8, 8, 16, 8, 4, 4, 8, 8, 16, 20, 16, 16, 20, 20, 20, 20, 20, 24, 20, 20, 16, 16, 12, 16, 24, 24, 20, 20, 16, 12, 20, 20, 16, 12, 16, 24, 24, 16, 20, 20, 20, 4, 8, 8, 4, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 4, 8, 4, 4, 4, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 4]
+const STACK_ROWS = [4, 4, 4, 4, 8, 16, 8, 4, 4, 8, 4, 4, 4, 4, 4, 8, 16, 8, 4, 4, 8, 4, 4, 4, 4, 4, 8, 16, 8, 4, 4, 8, 4, 4, 8, 8, 8, 8, 4, 4, 8, 8, 8, 8, 4, 4, 8, 8, 8, 8, 4, 4, 8, 8, 8, 8, 4, 4, 8, 8, 8, 8, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 8, 8, 4, 8, 4, 4, 8, 4, 8, 4, 8, 4, 4, 4, 8, 8, 8, 8, 8, 8, 8, 8, 4, 4, 8, 8, 4, 4, 8, 8, 8]
+const STACK_HEIGHT = [100, 50, 150, 100, 50, 100, 50, 100, 50, 100, 150, 100, 50, 150, 100, 50, 100, 50, 100, 50, 100, 150, 100, 50, 150, 100, 50, 100, 50, 100, 50, 100, 150, 50, 100, 50, 50, 100, 150, 50, 100, 50, 50, 100, 150, 50, 100, 50, 50, 100, 150, 50, 100, 50, 50, 100, 150, 50, 100, 50, 50, 100, 150, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 50, 50, 100, 50, 50, 100, 50, 50, 50, 50, 50, 100, 50, 50, 100, 50, 100, 50, 50, 50, 50, 50, 50, 50, 50, 50, 100, 50, 100, 50, 50]
+const HIGHEST_STACK = 150.0
+
+// A stack of this height is a bank of mirrors. Its roof falls to `MIRROR_LOW` at the front.
+const MIRROR_HEIGHT = 80
+const MIRROR_LOW = 14.0
+
+// How many stacks can stand in front of one spot, and the length of a shadow for
+// each unit of height.
+const MOST_HIDING = 5
+const SHADOW = 0.8
+
+// The lamps, in the same order: the cell each stands in, and its colour: amber, magenta,
+// emerald or the blue of the moon.
+const LAMPS = 54
+const FIRST_LAMP = [0, 27, 54]
+const LAMP_COLUMN = [64, 144, 82, 146, 54, 216, 124, 33, 247, 84, 187, 31, 19, 26, 174, 80, 225, 112, 171, 212, 251, 223, 60, 144, 100, 176, 251, 168, 198, 20, 142, 162, 248, 213, 230, 55, 112, 136, 158, 22, 114, 105, 12, 239, 122, 223, 36, 154, 11, 40, 82, 236, 84, 100]
+const LAMP_ROW = [22, 59, 97, 101, 84, 134, 131, 123, 85, 48, 43, 15, 87, 61, 7, 133, 53, 68, 110, 97, 143, 12, 49, 13, 28, 140, 61, 85, 69, 16, 94, 17, 15, 76, 12, 63, 139, 39, 32, 136, 65, 19, 36, 72, 126, 127, 103, 71, 63, 41, 88, 106, 13, 114]
+const LAMP_COLOUR = [0, 1, 0, 2, 0, 1, 0, 2, 0, 1, 0, 2, 0, 1, 0, 2, 0, 1, 0, 2, 0, 1, 0, 2, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 3, 1, 3, 3, 1, 3, 3]
+
+// The rails of the yard run along x. Nothing stands on them.
+const RAILS = 3
+const RAIL_Y = [620, 1440, 2260]
+
+/// The map `wave` is flown on. After the first five waves they take turns.
+fn map_of(wave int) int
+    if wave < 1: return YARD
+    if wave <= WAVES: return MAP_OF_WAVE[wave - 1]
+    (wave - WAVES - 1) % MAPS
+
+/// Whether `stack` is a bank of mirrors.
+fn is_mirror(stack int) bool
+    STACK_HEIGHT[stack] == MIRROR_HEIGHT
+
+/// How high the roof of `stack` is where the picture shows it instead of the floor at `y`.
+fn roof_height(stack int, y f32) f32
+    let height = STACK_HEIGHT[stack] as f32
+    if not is_mirror(stack): return height
+    let fall = (height - MIRROR_LOW) / (STACK_ROWS[stack] as f32 * CELL_SIZE)
+    (height - fall * (y - STACK_ROW[stack] as f32 * CELL_SIZE)) / (1.0 + fall * lean(1.0))
+
+/// How far `value` is outside a span of `cells` from cell `start`. Below 0 inside.
+fn outside_span(value f32, start int, cells int) f32
+    let half = cells as f32 * CELL_SIZE * 0.5
+    abs(value - start as f32 * CELL_SIZE - half) - half
+
+/// How far a point is from the edge of a rectangle, when it is `along` and
+/// `across` outside the spans of its two sides. Below 0 inside.
+fn outside_box(along f32, across f32) f32
+    let corner_x = max(along, 0.0)
+    let corner_y = max(across, 0.0)
+    sqrt(corner_x * corner_x + corner_y * corner_y) + min(max(along, across), 0.0)
+
+/// How far the floor at `x`, `y` is from a stack. Below 0 under it.
+fn stack_gap(stack int, x f32, y f32) f32
+    let along = outside_span(x, STACK_COLUMN[stack], STACK_COLUMNS[stack])
+    outside_box(along, outside_span(y, STACK_ROW[stack], STACK_ROWS[stack]))
+
+/// Whether a stack of `map` stands on the floor at `x`, `y`.
+fn is_taken(map int, x f32, y f32) bool
+    for stack in FIRST_STACK[map]..FIRST_STACK[map + 1]
+        if stack_gap(stack, x, y) < 0.0: return true
+    false
+
+/// Where along x a body of `radius` at `x`, `y` ends up beside a stack it has run
+/// into. It leaves by the side it is nearest to: x here, or y in `cleared_y`.
+fn cleared_x(stack int, x f32, y f32, radius f32) f32
+    let along = outside_span(x, STACK_COLUMN[stack], STACK_COLUMNS[stack])
+    let across = outside_span(y, STACK_ROW[stack], STACK_ROWS[stack])
+    if along >= radius or across >= radius or along < across: return x
+    x + (radius - along) * side_of(x, STACK_COLUMN[stack], STACK_COLUMNS[stack])
+
+/// `cleared_x` along y.
+fn cleared_y(stack int, x f32, y f32, radius f32) f32
+    let along = outside_span(x, STACK_COLUMN[stack], STACK_COLUMNS[stack])
+    let across = outside_span(y, STACK_ROW[stack], STACK_ROWS[stack])
+    if along >= radius or across >= radius or along >= across: return y
+    y + (radius - across) * side_of(y, STACK_ROW[stack], STACK_ROWS[stack])
+
+/// 1 when `value` is past the middle of a span of `cells` from cell `start`, or -1.
+fn side_of(value f32, start int, cells int) f32
+    1.0 if value > (start as f32 + cells as f32 * 0.5) * CELL_SIZE else -1.0
+
+/// Whether a stack may hide a part of the cell around `x`, `y` in the picture.
+fn may_hide(stack int, x f32, y f32) bool
+    let reach = lean(STACK_HEIGHT[stack] as f32)
+    let left = STACK_COLUMN[stack] as f32 * CELL_SIZE - x
+    let top = STACK_ROW[stack] as f32 * CELL_SIZE - y
+    let right = left + STACK_COLUMNS[stack] as f32 * CELL_SIZE
+    let bottom = top + STACK_ROWS[stack] as f32 * CELL_SIZE
+    let first = max(max(left, top), 0.0)
+    let last = min(min(right, bottom), reach)
+    first - last < CELL_SIZE * 2.0
+
+/// Whether the shadow of a stack lies on the floor at `x`, `y`.
+fn in_shadow(stack int, x f32, y f32) bool
+    let end = (STACK_COLUMN[stack] + STACK_COLUMNS[stack]) as f32 * CELL_SIZE
+    let past = x - end
+    let inside = outside_span(y, STACK_ROW[stack], STACK_ROWS[stack]) < 0.0
+    inside and past > 0.0 and past < STACK_HEIGHT[stack] as f32 * SHADOW
+
+/// The rail nearest to `y`.
+fn nearest_rail(y f32) f32
+    var nearest = RAIL_Y[0] as f32
+    for rail in 1..RAILS
+        let candidate = RAIL_Y[rail] as f32
+        if abs(candidate - y) < abs(nearest - y): nearest = candidate
+    nearest

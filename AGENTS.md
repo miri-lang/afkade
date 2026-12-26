@@ -65,8 +65,8 @@ They meet in four places only:
   whether the player asked for less motion, and the ship flown last time.
 - The pointer, which the driver hands to every frame. The page keeps it off the screen
   until a coin is in, and the game shows its title once it has arrived.
-- `art`, a buffer the page fills once with the pixels of `web/art.webp`. It decodes
-  the picture and nothing more: the kernels decide what is drawn from it, and where.
+- `art`, a buffer the page fills once with the pixels of `web/art.webp` and of one more
+  sheet for each map. It decodes the pictures and nothing more: the kernels decide what is drawn from it, and where.
 - `board`, a buffer the page reads some 20 times a second. It is a few frames
   old when it arrives, so nothing in the game may wait for the page.
 

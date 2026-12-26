@@ -4,6 +4,7 @@
 use system.math
 use system.testing.{assert}
 use local.debris
+use local.swarm
 use local.tuning
 
 const MATERIALS = 8
@@ -85,3 +86,18 @@ fn the_floor_is_never_more_than_black()
 fn burned_floor_fades()
     assert(charred_on(0.5, 0.0, 1.0) < 0.5)
     assert(charred_on(0.0, 0.0, 1.0) == 0.0)
+
+@test
+fn only_what_burned_a_moment_ago_is_molten()
+    assert(molten_glow(0.5, 0.0) == 0.0)
+    assert(molten_glow(1.0, 0.0) > molten_glow(0.8, 0.0))
+
+@test
+fn a_crack_glows_brighter_than_the_slabs_beside_it()
+    assert(molten_glow(1.0, 0.0) > molten_glow(1.0, CRACK_GLOW) * 2.0)
+
+@test
+fn no_spot_is_further_from_a_crack_than_a_slab_is_wide()
+    for spot in 0..200
+        let gap = from_crack(chance(spot, 1) * 900.0, chance(spot, 2) * 900.0)
+        assert(gap >= 0.0 and gap < SLAB * 1.5)

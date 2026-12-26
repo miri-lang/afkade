@@ -7,6 +7,9 @@
 // only rise.
 
 use system.math
+use local.light
+use local.swarm
+use local.threats
 use local.tuning
 
 // What a wreck is made of: one of the kinds of drones in `kinds`, or one of these.
@@ -72,3 +75,28 @@ fn fallen(seconds f32) f32
 /// drones have burned over it for `step` seconds. It fades again.
 fn charred_on(charred f32, burning f32, step f32) f32
     clamp(charred + burning * CHAR_RATE * step - step / CHAR_SECONDS, 0.0, 1.0)
+
+/// How far the floor at `x`, `y` is from the nearest crack between the slabs that burned sand
+/// breaks into.
+fn from_crack(x f32, y f32) f32
+    let column = floor(x / SLAB) as int
+    let row = floor(y / SLAB) as int
+    var nearest f32 = SLAB * 3.0
+    var second f32 = SLAB * 3.0
+    // Each slab has a middle somewhere in its square, and reaches halfway to the next one.
+    for near in 0..9
+        let slab_column = column + near % 3 - 1
+        let slab_row = row + near / 3 - 1
+        let slab = slab_row * 512 + slab_column
+        let middle_x = (slab_column as f32 + chance(slab, 11)) * SLAB
+        let middle_y = (slab_row as f32 + chance(slab, 12)) * SLAB
+        let distance = apart(x, y, middle_x, middle_y)
+        second = min(second, max(distance, nearest))
+        nearest = min(nearest, distance)
+    (second - nearest) * 0.5
+
+/// How brightly a spot that is `charred` still glows, so far from a crack. The slabs cool
+/// first, the cracks stay hot.
+fn molten_glow(charred f32, crack f32) f32
+    let fresh = clamp((charred - 0.55) / 0.45, 0.0, 1.0)
+    fresh * (falloff(crack, CRACK_GLOW) + fresh * fresh * fresh * 0.12) * MOLTEN

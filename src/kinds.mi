@@ -70,6 +70,6 @@ fn kind_room(kind int, other int) f32
 fn is_target(kind int) bool
     kind != CELL and kind != BRUTE
 
-/// The left edge of the art of `kind` in the atlas.
+/// The left edge of the art of `kind` on a sheet.
 fn kind_art_x(kind int) int
     DRONE_ART_X + kind * DRONE_TEXELS

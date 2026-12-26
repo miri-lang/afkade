@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) Viacheslav Shynkarenko
 
-// What the later waves bring besides the crowd: columns of Darters, the
-// Grounder and the freight train.
+// What the later waves bring besides the crowd: columns of Darters, the Grounder, and the
+// danger of each map: the freight train or the hot beam.
 
 use system.math
+use local.light
 use local.tuning
 
 /// How far the point `x`, `y` is from another one.
@@ -55,3 +56,14 @@ fn train_front(clock f32) f32
 fn under_train(x f32, y f32, clock f32, track f32) bool
     let front = train_front(clock)
     x < front and x > front - TRAIN_LENGTH and abs(y - track) < TRAIN_HALF_WIDTH
+
+/// How far around its middle the hot beam burns, `clock` seconds after the last one went
+/// out. 0 while it does not.
+fn sweep_reach(clock f32) f32
+    if clock < SWEEP_EVERY or clock > SWEEP_EVERY + SWEEP_SECONDS: return 0.0
+    SWEEP_REACH * min((clock - SWEEP_EVERY) / SWEEP_OPENS, 1.0) as f32
+
+/// The light of the hot beam at `off` from its line. The ray that warns of it is thin.
+fn beam_light(off f32, burns bool) f32
+    if not burns: return falloff(off, BEAM_WIDTH * 0.5) * 0.35
+    falloff(off, BEAM_WIDTH) * 1.6 + falloff(off, BEAM_HALO) * 0.45

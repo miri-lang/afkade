@@ -1,10 +1,14 @@
 # The art
 
-`art.webp` holds all the art of the game in one picture: the floor of the freight
-yard, the rails, the containers and the machines. `src/art.mi` says where each piece
+Each map has a sheet, one picture with all its art. `art.webp` is the sheet of the
+freight yard: its floor, the rails, the containers and the machines, which every map
+uses. `src/art.mi` says where each piece
 lies in it. Below them are smaller copies for the wide view, then the logo, the cards
 and the meters (`src/panels.mi` says where), and at last the city below the yard and
 the side of its platform.
+
+`dunes.webp` is the sheet of the second map, Glass Dunes: its floor, the huts and mirrors,
+its drones, and the desert below it.
 
 `machine.webp` is the arcade machine around the game, `machine-near.webp` its middle once
 more and sharper, and `coin.webp` the coin. `web/cabinet.js` says where the screen and

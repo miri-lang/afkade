@@ -18,6 +18,10 @@ const OVER = 3;
 const CHOOSING = 4;
 const WAVES = 5;
 const WAVE_SECONDS = 60;
+const SHEETS = ["art.webp", "dunes.webp"];
+// The danger of each map announces itself with a sound.
+const DANGERS = [sound.train, sound.beam];
+const KINDS = 5;
 const CURTAIN_SECONDS = 1.3;
 const LOST_FADE = 1.5;
 const MOST_SEEDS = 1000000;
@@ -52,10 +56,10 @@ const LEVEL_BASE = 4;
 // What is new in each wave, shown while the wave starts.
 const NEWS = [
   ["Gather them", "Stay close to charge, then press."],
-  ["Darters and Cells", "Dodge the pink streak. Amber Cells carry a chain over gaps."],
-  ["Grounder and Insulators", "No chain passes them. Your gun breaks the Grounder."],
-  ["Trains and Brutes", "Leave the track when it lights up. Light a Brute twice."],
-  ["The flood", "The last wave of the yard, around a giant Grounder."],
+  ["Trains and Darters", "Leave the track when it lights up. Dodge the pink streak."],
+  ["Glass Dunes", "A hot beam hunts you. Drag it through the crowd."],
+  ["Insulators and Brutes", "No chain passes an Insulator. Light a Brute twice."],
+  ["The flood", "The last of the five, around a giant Grounder."],
 ];
 const ENDLESS = ["Endless", "Every wave is faster and hits harder. How far do you get?"];
 const NEWS_SECONDS = 5;
@@ -122,7 +126,7 @@ function describe(card, upgrade, levels) {
 
 function showChoice({ wave, finaleLit, picks, offers, levels }) {
   document.querySelectorAll(".card").forEach((card, i) => describe(card, offers[i], levels));
-  write(find("#choice .headline"), wave === WAVES ? "Yard cleared" : `Wave ${wave} clear`);
+  write(find("#choice .headline"), wave === WAVES ? "All clear" : `Wave ${wave} clear`);
   write(find("#choice .under"), `${number(finaleLit)} drones lit. Pick ${picks > 1 ? `${picks} upgrades` : "an upgrade"}.`);
 }
 
@@ -138,7 +142,7 @@ function showEnd({ score, longest, wave, levels, biggest }) {
   }));
   write(find("#end .under"), [
     score > best && "A new best.",
-    wave > WAVES ? `You cleared the yard and got to wave ${wave}.` : `The swarm got you in wave ${wave} of ${WAVES}.`,
+    wave > WAVES ? `You cleared all five and got to wave ${wave}.` : `The swarm got you in wave ${wave} of ${WAVES}.`,
     levels > 0 && `You flew with ${build(levels)}.`,
   ].filter(Boolean).join(" "));
 }
@@ -148,17 +152,19 @@ function showNews(wave) {
   element("news").replaceChildren(create("p", name, "ink"), create("p", hint));
 }
 
-let before = { phase: -1, chain: 0, plates: 0, picks: 0, levels: 0, ended: false, finaleLit: 0, ship: -1, wave: 0, running: false, train: 0, fired: 0, broken: [] };
+let before = { phase: -1, chain: 0, plates: 0, picks: 0, levels: 0, ended: false, finaleLit: 0, ship: -1, wave: 0, running: false, danger: 0, fired: 0, broken: [] };
 
 function show(values) {
-  const [phase, seconds, score, chain, longest, plates, , , wave, picks, first, second, third, , levels, biggest, ship, train, fired, ...broken] = values;
+  const [phase, seconds, score, chain, longest, plates, , , wave, picks, first, second, third, , levels, biggest, ship, danger, fired, ...rest] = values;
+  const broken = rest.slice(0, KINDS);
+  const map = rest[KINDS];
   const playing = phase === FLYING || phase === FINALE;
   const running = playing || phase === CHOOSING;
   // The chain goes back to 0 when it is counted, so its last value is kept.
   const finaleLit = phase === FINALE ? Math.max(chain, before.finaleLit) : phase === CHOOSING ? before.finaleLit : 0;
   // The last chain of a lost run may still be burning, so the result waits.
   const ended = phase === OVER && chain === 0 && seconds > CURTAIN_SECONDS;
-  const board = { phase, score, chain, longest, plates, wave, picks, levels, biggest, finaleLit, ended, ship, running, train, fired, broken, offers: [first, second, third] };
+  const board = { phase, score, chain, longest, plates, wave, picks, levels, biggest, finaleLit, ended, ship, running, danger, fired, broken, offers: [first, second, third] };
 
   const left = WAVE_SECONDS - seconds;
   const waiting = phase === WAITING || ended;
@@ -194,7 +200,7 @@ function show(values) {
   if (levels !== before.levels && levels > 0) sound.pick();
   if (ended && !before.ended) sound.over();
   if (fired < before.fired) sound.discharge();
-  if (train > before.train) sound.train();
+  if (danger > before.danger) DANGERS[map]();
   broken.forEach((count, kind) => {
     if (playing && count > before.broken[kind]) sound.broke(kind, count - before.broken[kind]);
   });
@@ -238,6 +244,18 @@ async function texels(url) {
   return new Uint32Array(context.getImageData(0, 0, picture.width, picture.height).data.buffer);
 }
 
+/** The sheets of all the maps, one below the other, in the order of `src/art.mi`. */
+async function sheets() {
+  const parts = await Promise.all(SHEETS.map(texels));
+  const all = new Uint32Array(parts.reduce((length, part) => length + part.length, 0));
+  let at = 0;
+  for (const part of parts) {
+    all.set(part, at);
+    at += part.length;
+  }
+  return all;
+}
+
 async function start() {
   if (!navigator.gpu) {
     explain("Afkade runs on your GPU through WebGPU, which this browser does not offer. A current Chrome, Edge or Safari does.");
@@ -250,7 +268,7 @@ async function start() {
   // The game reads these numbers once, before its first frame.
   const settings = manifest.buffers.find(({ name }) => name === "settings");
   settings.initialData = [Math.floor(Math.random() * MOST_SEEDS), calm ? 1 : 0, Math.min(recall(SHIP), SHIPS.length - 1)];
-  manifest.buffers.find(({ name }) => name === "art").initialData = await texels("art.webp");
+  manifest.buffers.find(({ name }) => name === "art").initialData = await sheets();
   await mount(element("screen"), manifest, { statsBuffer: "board", statsHz: 20, onStats: show });
   await cabinet.arrived;
   cabinet.greet();
