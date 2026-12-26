@@ -14,6 +14,9 @@ const LOWEST_NOTE = 110;
 // The steps of a pentatonic scale, in semitones: any two of them sound well.
 const SCALE = [0, 3, 5, 7, 10];
 
+// The notes of a lost run, in hertz: D, B flat, A, F, D.
+const FALLING = [587, 466, 440, 349, 294];
+
 // How loud the recorded sounds are beside the made ones.
 const RECORDED = 1.7;
 // A crowd breaks in one moment. The same sound starts again only after this many seconds.
@@ -156,6 +159,11 @@ export function pick() {
 
 export function lost() {
   if (!play("run-lost")) tone(220, 40, 1.2, 0.8, "sawtooth");
+}
+
+/** The end of a lost run, once the result is shown: a line that falls to its lowest note. */
+export function over() {
+  if (!play("game-over")) FALLING.forEach((hertz, i) => tone(hertz, hertz, i === FALLING.length - 1 ? 1.4 : 0.35, 0.5, "triangle", i * 0.25));
 }
 
 export const discharge = () => play("discharge", 1.6);

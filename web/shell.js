@@ -192,6 +192,7 @@ function show(values) {
   }
   else if (chain > before.chain) sound.climb(chain);
   if (levels !== before.levels && levels > 0) sound.pick();
+  if (ended && !before.ended && plates <= 0) sound.over();
   if (fired < before.fired) sound.discharge();
   if (train > before.train) sound.train();
   broken.forEach((count, kind) => {
