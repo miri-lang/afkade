@@ -1,14 +1,34 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) Viacheslav Shynkarenko
 
-// The sounds of the game, made on the spot from plain waves. A browser stays
-// silent until the player has pressed something, so `wake` comes first.
+// The sounds of the game. A browser stays silent until the player has pressed
+// something, so `wake` comes first.
+//
+// A build can bring recorded sounds, all in one file, with a `sounds.json` that says
+// where in it each one starts and how long it is (see `make build AUDIO=folder`). They
+// are not in this repository, because their licence does not allow it. Without them
+// the most important ones are made on the spot from plain waves.
 
 const MUTED = "afkade.muted";
 const LOWEST_NOTE = 110;
 // The steps of a pentatonic scale, in semitones: any two of them sound well.
 const SCALE = [0, 3, 5, 7, 10];
 
+// How loud the recorded sounds are beside the made ones.
+const RECORDED = 1.7;
+// A crowd breaks in one moment. The same sound starts again only after this many seconds.
+const LEAST_GAP = 0.09;
+// In the order of `src/kinds.mi`: the sound of a kind that breaks, and its loudness.
+const BREAKING = [["break-drone", 0.7], ["break-darter", 0.9], ["break-cell", 0.6], ["break-insulator", 0.9], ["break-brute", 1.1]];
+// The gun breaks a Mite five times a second. Fewer than this at once make no sound.
+const FEW_MITES = 3;
+// So many drones breaking together are as loud as it gets.
+const CROWD = 30;
+
+const list = fetch("audio/sounds.json").then((answer) => answer.json()).catch(() => ({}));
+let recording = null;
+let parts = {};
+const played = {};
 let context = null;
 let output = null;
 let muted = false;
@@ -21,9 +41,41 @@ export function wake() {
     context = new AudioContext();
     output = context.createGain();
     output.gain.value = muted ? 0 : 0.25;
-    output.connect(context.destination);
+    // Many sounds at once must not crackle.
+    const limiter = context.createDynamicsCompressor();
+    limiter.threshold.value = -6;
+    limiter.ratio.value = 12;
+    output.connect(limiter).connect(context.destination);
+    load();
   }
   context.resume();
+}
+
+async function load() {
+  const { file, parts: found } = await list;
+  if (file === undefined) return;
+  try {
+    const answer = await fetch(`audio/${file}`);
+    recording = await context.decodeAudioData(await answer.arrayBuffer());
+    parts = found;
+  } catch {}
+}
+
+// Plays a recorded sound, and returns whether there is one. A `rate` of 2 is an octave up.
+function play(name, volume = 1, rate = 1) {
+  if (parts[name] === undefined) return false;
+  const now = context.currentTime;
+  if (muted || now - (played[name] ?? -1) < LEAST_GAP) return true;
+  played[name] = now;
+  const [start, seconds] = parts[name];
+  const source = context.createBufferSource();
+  const level = context.createGain();
+  source.buffer = recording;
+  source.playbackRate.value = rate;
+  level.gain.value = volume * RECORDED;
+  source.connect(level).connect(output);
+  source.start(now, start, seconds);
+  return true;
 }
 
 /** Where other sound goes so that it can be switched off with this one, or `null` before `wake`. */
@@ -66,11 +118,13 @@ const note = (step) => LOWEST_NOTE * 2 ** (Math.floor(step / SCALE.length) + SCA
 /** A growing chain of `drones`: each half more drones is one note higher. */
 export function climb(drones) {
   const step = Math.floor(Math.log(Math.max(drones, 1)) / Math.log(1.5));
-  tone(note(step), note(step), 0.18, 0.5);
+  // Recorded, a note is higher for every second step, or a long chain would leave hearing.
+  if (!play("chain-link", 0.7, note(Math.floor(step / 2)) / LOWEST_NOTE)) tone(note(step), note(step), 0.18, 0.5);
 }
 
 /** A chain that has just reached tier 2, 3 or 4. */
 export function boom(tier) {
+  if (play("discharge-big", 0.7 + tier * 0.1, 1.3 - tier * 0.1)) return;
   tone(180, 30, 0.5 + tier * 0.15, 1, "sine");
   for (let i = 0; i < tier; i++) tone(note(8 + i * 2), note(8 + i * 2), 0.5, 0.3, "triangle", i * 0.05);
 }
@@ -83,6 +137,27 @@ export function coin() {
   for (let i = 0; i < 6; i++) tone(note(6 + i), note(6 + i), 0.3, 0.35, "triangle", 0.4 + i * 0.09);
 }
 
-export const hit = () => tone(140, 40, 0.3, 0.9, "sawtooth");
-export const pick = () => [0, 2, 4].forEach((step, i) => tone(note(10 + step), note(10 + step), 0.25, 0.4, "triangle", i * 0.07));
-export const lost = () => tone(220, 40, 1.2, 0.8, "sawtooth");
+/** So many `drones` of `kind` that have just broken. */
+export function broke(kind, drones) {
+  if (kind === 0 && drones < FEW_MITES) return;
+  const [name, volume] = BREAKING[kind];
+  const crowd = Math.min(1, 0.35 + Math.log(drones) / Math.log(CROWD) * 0.65);
+  play(name, volume * crowd, 0.9 + Math.random() * 0.2);
+}
+
+/** A plate that is gone, with so many `left`. The last one sounds a warning. */
+export function hit(left) {
+  if (!play(left > 1 ? "plate-lost" : "last-plate")) tone(140, 40, 0.3, 0.9, "sawtooth");
+}
+
+export function pick() {
+  if (!play("upgrade")) [0, 2, 4].forEach((step, i) => tone(note(10 + step), note(10 + step), 0.25, 0.4, "triangle", i * 0.07));
+}
+
+export function lost() {
+  if (!play("run-lost")) tone(220, 40, 1.2, 0.8, "sawtooth");
+}
+
+export const discharge = () => play("discharge", 1.6);
+export const train = () => play("train", 0.8);
+export const won = () => play("wave-won");

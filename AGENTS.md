@@ -165,6 +165,7 @@ Everything tracked is published the moment it is pushed.
 - Art, fonts and sound are committed only with their origin and licence recorded. For the
   art that is `web/ART.md`; all rights to it are reserved, unlike the code. For the
   fonts it is `web/FONTS.md`.
-- The songs are not here: their licence does not let others download them from a repository.
-  `make build MUSIC=folder` adds them to a build, and `web/music.js` says what the folder
-  holds. Without them the game has its sounds and no music, and that has to keep working.
+- The songs and the recorded sounds are not here: their licence does not let others download
+  them from a repository. `make build AUDIO=folder` adds them to a build, and `web/music.js`
+  and `web/sound.js` say what the folder holds. Without them the game has no music and makes
+  its most important sounds itself, and that has to keep working.

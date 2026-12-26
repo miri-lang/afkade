@@ -14,7 +14,7 @@ import { deflateSync } from "node:zlib";
 const BOARD = [
   "phase", "seconds", "score", "chain", "longest", "plates", "charge", "alive",
   "wave", "picks", "left", "middle", "right", "card", "levels", "biggest",
-  "ship",
+  "ship", "train", "fired", "mites", "darters", "cells", "insulators", "brutes",
 ];
 export const PHASE = { waiting: 0, flying: 1, finale: 2, over: 3, choosing: 4 };
 

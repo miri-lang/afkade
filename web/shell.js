@@ -148,17 +148,17 @@ function showNews(wave) {
   element("news").replaceChildren(create("p", name, "ink"), create("p", hint));
 }
 
-let before = { phase: -1, chain: 0, plates: 0, picks: 0, levels: 0, ended: false, finaleLit: 0, ship: -1, wave: 0, running: false };
+let before = { phase: -1, chain: 0, plates: 0, picks: 0, levels: 0, ended: false, finaleLit: 0, ship: -1, wave: 0, running: false, train: 0, fired: 0, broken: [] };
 
 function show(values) {
-  const [phase, seconds, score, chain, longest, plates, , , wave, picks, first, second, third, , levels, biggest, ship] = values;
+  const [phase, seconds, score, chain, longest, plates, , , wave, picks, first, second, third, , levels, biggest, ship, train, fired, ...broken] = values;
   const playing = phase === FLYING || phase === FINALE;
   const running = playing || phase === CHOOSING;
   // The chain goes back to 0 when it is counted, so its last value is kept.
   const finaleLit = phase === FINALE ? Math.max(chain, before.finaleLit) : phase === CHOOSING ? before.finaleLit : 0;
   // The last chain of a lost run may still be burning, so the result waits.
   const ended = phase === OVER && chain === 0 && seconds > CURTAIN_SECONDS;
-  const board = { phase, score, chain, longest, plates, wave, picks, levels, biggest, finaleLit, ended, ship, running, offers: [first, second, third] };
+  const board = { phase, score, chain, longest, plates, wave, picks, levels, biggest, finaleLit, ended, ship, running, train, fired, broken, offers: [first, second, third] };
 
   const left = WAVE_SECONDS - seconds;
   const waiting = phase === WAITING || ended;
@@ -192,8 +192,14 @@ function show(values) {
   }
   else if (chain > before.chain) sound.climb(chain);
   if (levels !== before.levels && levels > 0) sound.pick();
+  if (fired < before.fired) sound.discharge();
+  if (train > before.train) sound.train();
+  broken.forEach((count, kind) => {
+    if (playing && count > before.broken[kind]) sound.broke(kind, count - before.broken[kind]);
+  });
+  if (before.phase === FINALE && !playing) sound.won();
   if (phase === OVER && before.phase === FLYING) sound.lost();
-  else if (playing && before.phase === FLYING && Math.ceil(plates) < Math.ceil(before.plates)) sound.hit();
+  else if (playing && before.phase === FLYING && Math.ceil(plates) < Math.ceil(before.plates)) sound.hit(Math.ceil(plates));
   if (running && !before.running) music.start();
   if (!running && before.running) music.stop(plates > 0 ? WON_FADE : LOST_FADE);
   if ((phase === CHOOSING) !== (before.phase === CHOOSING)) music.hush(phase === CHOOSING);

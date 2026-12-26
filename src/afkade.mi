@@ -186,7 +186,9 @@ const TILED = 6
 // These are never reset.
 const STRUCK = 7
 const WRECKED = 8
-const TALLIES = 9
+// How many drones of each kind broke where the player can see it.
+const BROKEN = 9
+const TALLIES = 14
 
 const NOBODY = -1
 const NOTHING_SIGHTED = 2147483647
@@ -338,8 +340,10 @@ gpu var settings = Array<i32, 3>()
 
 // For the page: phase, seconds, score, chain, longest chain, plates, charge,
 // drones alive, wave, picks left, the three cards, the card under the pointer,
-// levels, biggest finale, the ship that flies or that a press would choose.
-gpu var board = Array<f32, 17>()
+// levels, biggest finale, the ship that flies or that a press would choose, 1 while a
+// train is announced, seconds since the last discharge, and how many drones of each kind
+// have broken since the game was opened.
+gpu var board = Array<f32, 24>()
 
 forall x, y in 0..SCREEN_WIDTH, 0..SCREEN_HEIGHT
     paint[(y * SCREEN_WIDTH + x) * CHANNELS + 3] = 1.0
@@ -778,6 +782,10 @@ gpu frame
         board[14] = levels as f32
         board[15] = biggest
         board[16] = ship_pointed
+        board[17] = 1.0 if phase == FLYING and train > TRAIN_EVERY - TRAIN_WARNING else 0.0
+        board[18] = fired
+        for kind in 0..KINDS
+            board[19 + kind] = atomic_add(tally, BROKEN + kind, 0 as i32) as f32
 
     // 2. Clear.
     forall cell in 0..CELLS
@@ -976,8 +984,7 @@ gpu frame
             if darter and phase != FINALE
                 x += vx * step
                 y += vy * step
-                let flown = (x - run_b[DART_X]) * vx + (y - run_b[DART_Y]) * vy
-                if flown > DART_RUNOUT * DART_SPEED or way[cell_at(x, y)] as int == NO_WAY: burn = GONE
+                if has_flown(x, y, vx, vy, run_b[DART_X], run_b[DART_Y]) or way[cell_at(x, y)] as int == NO_WAY: burn = GONE
             else if pulled or phase != FINALE
                 // One axis at a time, so a drone at a wall slides along it.
                 let to_x = clamp(x + vx * step + clamp(push_x, -LONGEST_PUSH, LONGEST_PUSH), 0.0, ARENA_WIDTH)
@@ -1295,7 +1302,8 @@ gpu frame
         let y = drone_b[at + Y]
         let kind = kind_of(i, run_b[WAVE] as int)
         let lit = drone_b[at + BURN] == JUST_LIT
-        let broken = drone_a[at + BURN] == 0.0 and drone_b[at + BURN] == GONE and run_b[STARTING] < 0.5
+        let left = kind == DARTER and has_flown(x, y, drone_b[at + VX], drone_b[at + VY], run_b[DART_X], run_b[DART_Y])
+        let broken = drone_a[at + BURN] == 0.0 and drone_b[at + BURN] == GONE and run_b[STARTING] < 0.5 and not left
         let shot = i == run_b[TARGET] as int
         let rammed = under_train(x, y, run_b[TRAIN], run_b[TRACK])
         // Of a crowd of burning Mites only some are shown, and none in the wide view.
@@ -1310,6 +1318,7 @@ gpu frame
         var thrown_x = (x - run_b[PLAYER_X]) / distance * thrown
         let thrown_y = (y - run_b[PLAYER_Y]) / distance * thrown
         if rammed: thrown_x = TRAIN_THROW
+        if seen and (broken or lit): atomic_add(tally, BROKEN + kind, 1 as i32)
         // TODO: put the loop inside an `if` when that works in kernels.
         let several = BRUTE_WRECKS if kind == BRUTE else 1
         let count = several if seen and (broken or shown) else 0

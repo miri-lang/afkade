@@ -29,6 +29,11 @@ fn dart_runup(who int) f32
 fn dart_side(who int) f32
     ((who % DART_ABREAST) as f32 - (DART_ABREAST as f32 - 1.0) * 0.5) * DART_SPACING
 
+/// Whether a Darter at `x`, `y` has come to the end of its flight, past the point it aimed
+/// at. It is gone then, but it did not break.
+fn has_flown(x f32, y f32, vx f32, vy f32, aim_x f32, aim_y f32) bool
+    (x - aim_x) * vx + (y - aim_y) * vy > DART_RUNOUT * DART_SPEED
+
 /// How wide the Grounder of `wave` is, from its middle.
 fn grounder_body(wave int) f32
     GIANT_BODY if wave >= WAVES else GROUNDER_BODY

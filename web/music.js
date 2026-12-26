@@ -4,7 +4,7 @@
 // The music of a run: one song after another for as long as it lasts. The next one
 // comes in while the last bar of the one before it fades.
 //
-// The songs are not in this repository, because their licence does not allow it. `make build MUSIC=folder` adds a folder that
+// The songs are not in this repository, because their licence does not allow it. `make build AUDIO=folder` adds a folder that
 // has them, with a `songs.json` that says for each one:
 //
 //   file    its name in the folder
@@ -21,12 +21,12 @@ const HUSH_SECONDS = 0.4;
 const FADE_IN_SECONDS = 0.5;
 const FADE_OUT_SECONDS = 3;
 
-const list = fetch("music/songs.json").then((answer) => answer.json()).catch(() => []);
+const list = fetch("audio/songs.json").then((answer) => answer.json()).catch(() => []);
 let next = 0;
 let run = null;
 
 async function load(context, { file }) {
-  const answer = await fetch(`music/${file}`);
+  const answer = await fetch(`audio/${file}`);
   return context.decodeAudioData(await answer.arrayBuffer());
 }
 
