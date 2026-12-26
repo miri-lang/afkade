@@ -6,7 +6,6 @@
 // smaller copies, each half the size of the one before, for the wide view.
 
 use system.math
-use local.tuning
 
 const ATLAS_WIDTH = 2048
 const ATLAS_HEIGHT = 3072
@@ -39,10 +38,11 @@ const RAIL_ART_Y = 2464
 // The sprites are square. The ships stand side by side.
 const SHIP_ART_X = 640
 const SHIP_ART_Y = 2464
-const SHIP_TEXELS = 192
+const SHIP_TEXELS = 256
+// The kinds of drones stand side by side too.
 const DRONE_ART_X = 640
-const DRONE_ART_Y = 2208
-const DRONE_TEXELS = 32
+const DRONE_ART_Y = 2736
+const DRONE_TEXELS = 96
 const GROUNDER_ART_X = 0
 const GROUNDER_ART_Y = 2464
 const GROUNDER_TEXELS = 320
@@ -82,8 +82,3 @@ fn channel_step(which int) u32
 /// One channel of a texel in 0..1.
 fn channel(texel u32, which int) f32
     (texel / channel_step(which) % 256) as f32 / 255.0
-
-/// The copy the drones are drawn from. One that is drawn too small for a sprite is
-/// taken from the full atlas.
-fn drone_copy(zoom f32) int
-    1 if DRONE_SIZE * zoom > 6.0 else 0

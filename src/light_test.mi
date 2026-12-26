@@ -56,3 +56,9 @@ fn a_halo_spreads_light_and_adds_none()
     for near in 0..29
         whole += halo(abs(near - 14) as f32, 15.0)
     assert(abs(whole - 1.0) < 0.01)
+
+@test
+fn a_box_knows_its_inside_its_edge_and_its_outside()
+    assert(from_box(0.0, 0.0, 10.0, 16.0, 4.0) < 0.0)
+    assert(abs(from_box(10.0, 0.0, 10.0, 16.0, 4.0)) < 0.001)
+    assert(abs(from_box(0.0, 20.0, 10.0, 16.0, 4.0) - 4.0) < 0.001)

@@ -14,6 +14,10 @@ have gathered, and the bigger the crowd, the more upgrades you pick for the next
 wave: sparks that leap over gaps, a mine that waits for your next discharge, an
 undertow that pulls the crowd in.
 
+Four ships are there to choose from, each with an upgrade of its own. The crowd is not
+all alike either: Cells burst and carry a chain over gaps, Insulators stop it, and a
+Brute has to be lit twice.
+
 Every drone, collision, spark and pixel is computed by
 [Miri](https://miri-lang.org) kernels on state that stays on the GPU. There is
 nothing to install: it runs in a browser with WebGPU.

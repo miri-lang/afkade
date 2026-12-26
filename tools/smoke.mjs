@@ -23,13 +23,15 @@ const LONGEST_WAIT = 90 / STEP;
 const JUMPED = 100;
 
 // How fast the pilot turns, in radians a second: slower turns lead it into the
-// stacks around the start. The circle it points along, in pixels, is round on the
-// floor and flat in the tilted view.
+// stacks around the start. The circle it points along, as a part of the screen's width,
+// is round on the floor and flat in the tilted view.
 const TURN = 2;
-const CIRCLE = 450;
+const CIRCLE = 0.35;
 const TILT = 0.6;
 
-// The middle of the third ship, as `src/ships.mi` places it.
+// The middle of the third ship, as `src/ships.mi` places it, in points: the screen is
+// this many of them wide.
+const POINTS_ACROSS = 1280;
 const THIRD_SHIP = [756, 258];
 
 // The middle of the first card, as `src/upgrades.mi` places it.
@@ -51,6 +53,11 @@ async function frames(count) {
   played += count;
 }
 
+/** Moves the pointer to a place given in points. */
+function pointAt([x, y]) {
+  stage.point(x * width / POINTS_ACROSS, y * width / POINTS_ACROSS);
+}
+
 /** Plays on, calling `steer` every 10 frames, until the game is in `phase`. */
 async function until(phase, problem, steer) {
   const end = played + LONGEST_WAIT;
@@ -63,7 +70,7 @@ async function until(phase, problem, steer) {
 
 await frames(3);
 check(stage.board.phase === PHASE.waiting, "the game did not wait for a press");
-stage.point(...THIRD_SHIP);
+pointAt(THIRD_SHIP);
 await frames(3);
 check(stage.board.ship === 2, "pointing at a ship did not light it up");
 stage.press();
@@ -72,6 +79,8 @@ check(stage.board.phase === PHASE.flying && stage.board.wave === 1, "a press did
 stage.point(width / 2, height / 2);
 await frames(30);
 check(stage.board.ship === 2, "a press on a ship did not choose it");
+const { levels: given } = stage.board;
+check(given > 0, "the ship brought no upgrade");
 check(stage.board.alive > 0, "a run started without a swarm");
 
 let jumped = 0;
@@ -79,7 +88,7 @@ let chain = 0;
 await until(PHASE.finale, "the first wave did not end in a finale", () => {
   check(stage.board.phase === PHASE.flying, "the pilot was lost in the first wave");
   const turn = played * STEP * TURN;
-  stage.point(width / 2 + CIRCLE * Math.cos(turn), height / 2 + CIRCLE * TILT * Math.sin(turn));
+  stage.point(width / 2 + width * CIRCLE * Math.cos(turn), height / 2 + width * CIRCLE * TILT * Math.sin(turn));
   if (chain > 0) jumped += Math.max(0, stage.board.chain - chain);
   chain = stage.board.chain;
   if (stage.board.charge === 1) {
@@ -98,7 +107,7 @@ check(jumped > JUMPED, `the sparks went on to only ${jumped} drones`);
 check(score >= longest, `a chain of ${longest} scored only ${score}`);
 check(biggest > 0 && picks >= 1, `a finale of ${biggest} bought ${picks} upgrades`);
 
-stage.point(...FIRST_CARD);
+pointAt(FIRST_CARD);
 for (let pick = 0; pick < picks; pick++) {
   const { levels } = stage.board;
   await frames(40);
@@ -116,7 +125,7 @@ stage.press();
 await frames(3);
 const again = stage.board;
 check(again.phase === PHASE.flying && again.wave === 1, "a press did not start a new run");
-check(again.score === 0 && again.levels === 0, "the new run kept something of the old one");
+check(again.score === 0 && again.levels === given, "the new run kept something of the old one");
 
 console.log(`smoke: ${Math.round(played * STEP)} s of play at ${width}x${height}, ${jumped} jumps, longest chain ${longest}, finale ${biggest}, ok`);
 process.exit(0);

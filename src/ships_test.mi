@@ -20,7 +20,7 @@ fn between_the_ships_there_is_none()
 
 @test
 fn the_row_is_in_the_middle_of_the_screen()
-    assert_eq(shown_x(0) + shown_x(SHIPS - 1), SCREEN_WIDTH as f32)
+    assert_eq(shown_x(0) + shown_x(SHIPS - 1), SCREEN_WIDTH as f32 / PIXELS_PER_POINT)
 
 @test
 fn the_art_of_every_ship_is_inside_the_atlas()
@@ -32,3 +32,9 @@ fn a_ship_turns_with_its_flight_and_keeps_its_side_when_slow()
     assert_eq(facing(PLAYER_SPEED, 1.0), -1.0)
     assert_eq(facing(-PLAYER_SPEED, -1.0), 1.0)
     assert_eq(facing(0.0, -1.0), -1.0)
+
+@test
+fn every_ship_starts_with_another_upgrade()
+    for ship in 0..SHIPS
+        for other in 0..ship
+            assert(ship_upgrade(ship) != ship_upgrade(other))

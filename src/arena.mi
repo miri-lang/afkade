@@ -6,8 +6,13 @@
 
 use system.math
 
-const SCREEN_WIDTH = 1280
-const SCREEN_HEIGHT = 720
+const SCREEN_WIDTH = 1920
+const SCREEN_HEIGHT = 1080
+
+// Cards and other things that stay in place on the screen are laid out in points: it is
+// 1280 of them wide and 720 high, whatever the number of pixels.
+const PIXELS_PER_POINT = 1.5
+
 const ARENA_WIDTH = 5120.0
 const ARENA_HEIGHT = 2880.0
 const FLOOR_TILE = 80.0

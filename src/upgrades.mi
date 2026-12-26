@@ -26,7 +26,7 @@ const LEVEL_BASE = 4
 const OFFERS = 3
 const NO_CARD = -1
 
-// The three cards on the screen, in pixels. The page writes on them.
+// The three cards on the screen, in points. The page writes on them.
 const CARDS_LEFT = 150.0
 const CARD_TOP = 250.0
 const CARD_WIDTH = 300.0
@@ -60,7 +60,7 @@ fn offered(levels int, card int, draw int) int
             found += 1
     LONG_ARC
 
-/// The card at a pixel of the screen, or `NO_CARD`.
+/// The card at a point of the screen, or `NO_CARD`.
 fn card_under(x f32, y f32) int
     let card = floor((x - CARDS_LEFT) / CARD_STRIDE)
     let inside = x - CARDS_LEFT - card * CARD_STRIDE < CARD_WIDTH

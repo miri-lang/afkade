@@ -2,7 +2,7 @@
 // Copyright (c) Viacheslav Shynkarenko
 
 // Every number that decides how a run feels, in one place. Distances are in
-// arena units: one unit is one pixel while the camera is close.
+// arena units.
 
 // The run.
 const WAVES = 5
@@ -78,6 +78,28 @@ const DART_ABREAST = 4
 const DART_SPACING = 13.0
 const DART_WEIGHT = 3
 
+// The other kinds of drones: from which wave they fly, and how many of each `LOTS`
+// drones they are. The last one of the lots is a Brute.
+const DARTERS = 240
+const LOTS = 1000
+const CELLS_FROM = 2
+const CELL_LOTS = 6
+const INSULATORS_FROM = 3
+const INSULATOR_LOTS = 8
+const BRUTES_FROM = 4
+// A Cell that bursts throws this many sparks, this far.
+const BURST_THROWS = 64
+const BURST_REACH = 65.0
+// How far an Insulator shields. Drones only see those in the cells around them, so it
+// is no wider than a cell.
+const SHIELD_REACH = 20.0
+const BRUTE_WORTH = 100
+const BRUTE_WEIGHT = 25
+const BRUTE_ROOM = 9.0
+const BRUTE_HULL = 14.0
+// A cracked shell takes no other spark for this long.
+const CRACK_SECONDS = 0.6
+
 // The Grounder walks after the player. No chain passes its ring until the gun
 // has broken it, and then everything in the ring is lit.
 const GROUNDER_FROM = 3
@@ -106,22 +128,23 @@ const TRAIN_HEIGHT = 90.0
 const SLOW_FROM_TIER = 3
 const SLOW_SECONDS = 0.3
 const SLOW_MOTION = 0.25
-const SHAKE_PER_TIER = 4.0
-const HIT_SHAKE = 10.0
+const SHAKE_PER_TIER = 6.0
+const HIT_SHAKE = 15.0
 const SHAKE_GRIP = 6.0
 const FLASH_SECONDS = 0.18
 
 // The camera pulls back until the whole arena fits.
-const CLOSE_ZOOM = 1.4
-const WIDE_ZOOM = 0.205
+const CLOSE_ZOOM = 2.1
+const WIDE_ZOOM = 0.3075
 const CAMERA_GRIP = 3.5
 
 // How high above the floor things fly.
 const DRONE_HOVER = 8.0
 const PLAYER_HOVER = 14.0
 
-// How wide the sprites are. The Grounder's is this many times as wide as its body.
-const DRONE_SIZE = 10.0
+// How wide the sprites are, first those of the kinds of drones: Mite, Darter, Cell,
+// Insulator, Brute. The Grounder's is this many times as wide as its body.
+const KIND_SIZE [f32; 5] = [10.0, 26.0, 22.0, 21.0, 52.0]
 const PLAYER_SIZE = 50.0
 const GROUNDER_SCALE = 3.6
 
@@ -172,14 +195,22 @@ const BOLT_SECONDS = 0.6
 const BOLT_KINKS = 3
 const BOLT_OCTAVES = 4
 const BOLT_SWAY = 0.34
-const BOLT_WIDTH = 3.4
-const TWIG_WIDTH = 1.1
-const SPARK_WIDTH = 2.2
+const BOLT_WIDTH = 4.6
+const TWIG_WIDTH = 1.6
+const SPARK_WIDTH = 3.2
 const BOLT_POWER = 1.35
 const SPARKS_SECONDS = 1.3
 const SPARKS_REACH = 150.0
 const SPARKS_POWER = 4.0
 const RING_SECONDS = 0.3
+
+// What the picture says without words. A hurt player sees red for a moment. A full
+// charge with this many drones around asks for a press, in the first waves.
+const HURT_FADE = 2.5
+const SCRATCH = 0.35
+const PROMPT_CROWD = 12.0
+const PROMPT_WAVES = 2.0
+const LAST_SECONDS = 10.0
 
 // The soft light around everything that burns.
 const BLOOM = 1.0

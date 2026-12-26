@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) Viacheslav Shynkarenko
+
+// The kinds of drones, and what sets each one apart. A kind changes how a crowd is
+// gathered or how a chain runs through it:
+//
+//   Mite       the crowd: it follows the player and passes sparks on
+//   Darter     flies through in a straight column
+//   Cell       a battery: once lit it bursts, and its sparks jump over gaps
+//   Insulator  passes no spark on and shields the drones around it from them. Only the
+//              player's own spark breaks it, or the gun
+//   Brute      its shell takes the first spark, and only a later one lights it
+
+use system.math
+use local.art
+use local.tuning
+
+const MITE = 0
+const DARTER = 1
+const CELL = 2
+const INSULATOR = 3
+const BRUTE = 4
+const KINDS = 5
+
+/// The kind of drone `who` in `wave`. A place in the swarm keeps its kind for as long
+/// as the wave lasts.
+fn kind_of(who int, wave int) int
+    // TODO: rewrite with `match` when it works in kernels.
+    if who < DARTERS: return DARTER
+    let lot = who % LOTS
+    if lot < CELL_LOTS and wave >= CELLS_FROM: return CELL
+    if lot >= CELL_LOTS and lot < CELL_LOTS + INSULATOR_LOTS and wave >= INSULATORS_FROM: return INSULATOR
+    if lot == LOTS - 1 and wave >= BRUTES_FROM: return BRUTE
+    MITE
+
+/// How wide a drone of `kind` is drawn.
+fn kind_size(kind int) f32
+    KIND_SIZE[kind]
+
+/// How many pixels wide a drone of `kind` is drawn, `burning` seconds after it was lit:
+/// a burning one as a flame, and none smaller than 2.
+fn drawn_size(kind int, burning f32, zoom f32) f32
+    let size = kind_size(kind) * zoom
+    if burning > 0.0: return max(2.0, size * FLAME_SCALE)
+    max(2.0, size)
+
+/// How fast a drone of `kind` flies, as a part of a Mite's speed.
+fn kind_pace(kind int) f32
+    if kind == INSULATOR: return 0.6
+    if kind == BRUTE: return 0.75
+    1.0
+
+/// How many Mites a drone of `kind` counts for in a chain.
+fn kind_worth(kind int) int
+    if kind == BRUTE: return BRUTE_WORTH
+    1
+
+/// How many Mites a drone of `kind` hits the hull like.
+fn kind_weight(kind int) int
+    if kind == DARTER: return DART_WEIGHT
+    if kind == BRUTE: return BRUTE_WEIGHT
+    1
+
+/// How much further than two Mites two drones keep apart.
+fn kind_room(kind int, other int) f32
+    BRUTE_ROOM if kind == BRUTE or other == BRUTE else 0.0
+
+/// Whether the gun fires at drones of `kind`. It leaves alone what is of use in a
+/// chain.
+fn is_target(kind int) bool
+    kind != CELL and kind != BRUTE
+
+/// The left edge of the art of `kind` in the atlas.
+fn kind_art_x(kind int) int
+    DRONE_ART_X + kind * DRONE_TEXELS

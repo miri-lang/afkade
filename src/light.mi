@@ -60,3 +60,12 @@ fn lamp_blue(colour int) f32
     if colour == 0: return 0.2
     if colour == 1: return 1.2
     0.75
+
+/// How far the point `x`, `y` is from the edge of a rounded box around 0, 0: below 0
+/// inside it. `wide` and `high` are half its size.
+fn from_box(x f32, y f32, wide f32, high f32, corner f32) f32
+    let dx = abs(x) - wide + corner
+    let dy = abs(y) - high + corner
+    let outside_x = max(dx, 0.0)
+    let outside_y = max(dy, 0.0)
+    sqrt(outside_x * outside_x + outside_y * outside_y) + min(max(dx, dy), 0.0) - corner

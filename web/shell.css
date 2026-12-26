@@ -53,7 +53,7 @@ canvas {
 #chain[data-tier="4"] { font-size: 11cqw; color: #fff1d6; }
 
 /* The cards are drawn by the game. These boxes lie exactly over them, at the
-   places `src/upgrades.mi` gives: 300 by 240 pixels of 1280 by 720. */
+   places `src/upgrades.mi` gives: 300 by 240 points of 1280 by 720. */
 #choice { inset: 0; }
 #won { margin: 0; position: absolute; top: 22%; width: 100%; text-align: center; }
 
@@ -100,9 +100,10 @@ canvas {
 #title { top: 5%; width: 100%; text-align: center; font-size: 6cqw; line-height: 1.2; color: #ffb454; text-shadow: 0 0 0.4em #07070f; }
 
 /* The names stand under the ships the game draws, at the places `src/ships.mi`
-   gives: 208 pixels wide and 232 apart, of 1280 by 720. */
+   gives: 208 points wide and 232 apart, of 1280 by 720. */
 #ships { top: 46.5%; left: 14.69%; width: 70.63%; display: grid; grid-template-columns: repeat(4, 16.25cqw); column-gap: 1.875cqw; text-align: center; font-size: 1.6cqw; color: #8d97b0; }
-#ships p { margin: 0; }
+#ships p { margin: 0; line-height: 1.3; }
+#ships p + p { font-size: 1.15cqw; }
 #ships .chosen { color: #ffb454; }
 
 #notice {

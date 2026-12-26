@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) Viacheslav Shynkarenko
+
+use system.testing.{assert, assert_eq}
+use local.art
+use local.kinds
+use local.tuning
+
+fn count(kind int, wave int) int
+    var found = 0
+    for who in DARTERS..DARTERS + LOTS * 10
+        if kind_of(who, wave) == kind: found += 1
+    found
+
+@test
+fn the_first_wave_is_all_mites()
+    assert_eq(count(MITE, 1), LOTS * 10)
+
+@test
+fn every_kind_flies_in_the_last_wave()
+    assert_eq(kind_of(0, WAVES), DARTER)
+    assert_eq(count(CELL, WAVES), CELL_LOTS * 10)
+    assert_eq(count(INSULATOR, WAVES), INSULATOR_LOTS * 10)
+    assert_eq(count(BRUTE, WAVES), 10)
+
+@test
+fn a_kind_does_not_come_before_its_wave()
+    assert_eq(count(CELL, CELLS_FROM - 1), 0)
+    assert_eq(count(INSULATOR, INSULATORS_FROM - 1), 0)
+    assert_eq(count(BRUTE, BRUTES_FROM - 1), 0)
+
+@test
+fn a_brute_is_worth_a_crowd()
+    assert_eq(kind_worth(BRUTE), BRUTE_WORTH)
+    assert_eq(kind_worth(MITE), 1)
+
+@test
+fn the_gun_spares_what_helps_a_chain()
+    assert(not is_target(CELL))
+    assert(is_target(INSULATOR))
+
+@test
+fn the_art_of_every_kind_is_inside_the_atlas()
+    assert(kind_art_x(KINDS - 1) + DRONE_TEXELS <= ATLAS_WIDTH)
+    assert(DRONE_ART_Y + DRONE_TEXELS <= ATLAS_HEIGHT)

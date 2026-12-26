@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) Viacheslav Shynkarenko
 
-// The ships a player can fly, and the row of them on the screen before a run. They
-// differ in their looks. The page writes a name under each, in the same order.
+// The ships a player can fly, and the row of them on the screen before a run. Each
+// starts a run with one upgrade of its own. The page writes a name under each, in the
+// same order.
 
 use system.math
 use local.art
 use local.tuning
+use local.upgrades
 
 const SHIPS = 4
 const NO_SHIP = -1
 
-// The row, in pixels.
+// The row, in points.
 const SHIPS_LEFT = 188.0
 const SHIP_TOP = 170.0
 const SHIP_WIDTH = 208.0
@@ -21,7 +23,7 @@ const SHIP_STRIDE = 232.0
 const SHOWN_SIZE = 150.0
 const SHOWN_MIDDLE = 88.0
 
-/// The ship at a pixel of the screen, or `NO_SHIP`.
+/// The ship at a point of the screen, or `NO_SHIP`.
 fn ship_under(x f32, y f32) int
     let ship = floor((x - SHIPS_LEFT) / SHIP_STRIDE)
     let inside = x - SHIPS_LEFT - ship * SHIP_STRIDE < SHIP_WIDTH
@@ -32,6 +34,14 @@ fn ship_under(x f32, y f32) int
 /// Where the middle of `ship` is in the row, from the left of the screen.
 fn shown_x(ship int) f32
     SHIPS_LEFT + ship as f32 * SHIP_STRIDE + SHIP_WIDTH * 0.5
+
+/// The upgrade `ship` starts a run with.
+fn ship_upgrade(ship int) int
+    // TODO: rewrite with `match` when it works in kernels.
+    if ship == 0: return PLATING
+    if ship == 1: return LONG_ARC
+    if ship == 2: return RAM
+    LURE
 
 /// The left edge of the art of `ship` in the atlas.
 fn ship_art_x(ship int) int

@@ -23,7 +23,7 @@ fn positions_on_the_far_edge_stay_in_the_grid()
 
 @test
 fn the_camera_position_is_the_middle_of_the_screen()
-    assert_eq(on_screen(700.0, 700.0, 0.5, SCREEN_WIDTH), 640.0)
+    assert_eq(on_screen(700.0, 700.0, 0.5, SCREEN_WIDTH), SCREEN_WIDTH as f32 * 0.5)
 
 @test
 fn a_pixel_leads_back_to_the_position_drawn_there()

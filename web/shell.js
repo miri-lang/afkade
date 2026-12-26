@@ -20,8 +20,14 @@ const MOST_SEEDS = 1000000;
 const BEST = "afkade.best";
 const SHIP = "afkade.ship";
 
-// In the order of `src/ships.mi`, where the kernels know where each one stands.
-const SHIPS = ["Bastion", "Stormray", "Hornet", "Regent"];
+// In the order of `src/ships.mi`, where the kernels know where each one stands and what
+// it starts with.
+const SHIPS = [
+  ["Bastion", "+1 Plating"],
+  ["Stormray", "+1 Long Arc"],
+  ["Hornet", "+1 Ram"],
+  ["Regent", "+1 Lure"],
+];
 
 // In the order of `src/upgrades.mi`, where the kernels know what each one does.
 const UPGRADES = [
@@ -42,9 +48,9 @@ const LEVEL_BASE = 4;
 // What is new in each wave, shown while the wave starts.
 const NEWS = [
   "Let them gather. Stay close to charge, then press.",
-  "Darters. A pink streak shows where they will cross.",
-  "A Grounder. No chain passes its ring. Stay near it and your gun breaks it.",
-  "Freight trains. Leave the track when it lights up.",
+  "Darters cross where the pink streak is. Amber Cells burst and carry a chain over gaps.",
+  "A Grounder. No chain passes its ring until your gun breaks it. White Insulators stop chains too.",
+  "Freight trains. Leave the track when it lights up. Red Brutes must be lit twice.",
   "The flood, around a giant Grounder. This is the last wave.",
 ];
 const NEWS_SECONDS = 5;
@@ -159,7 +165,11 @@ function show(values) {
 }
 
 function showShip(chosen) {
-  element("ships").replaceChildren(...paragraphs(...SHIPS));
+  element("ships").replaceChildren(...SHIPS.map((texts) => {
+    const label = document.createElement("div");
+    label.replaceChildren(...paragraphs(...texts));
+    return label;
+  }));
   element("ships").children[chosen].className = "chosen";
 }
 
