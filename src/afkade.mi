@@ -164,7 +164,10 @@ const HOT = 76
 const SURGE = 77
 const CANAL = 78
 const LIVE = 79
-const RUN_FIELDS = 80
+// The coins this run has cost, and how many seconds are left to pay for another try.
+const COINS = 80
+const COUNT = 81
+const RUN_FIELDS = 82
 
 // The values of `PHASE`.
 const WAITING = 0.0
@@ -358,8 +361,9 @@ gpu var settings = Array<i32, 3>()
 // drones alive, wave, picks left, the three cards, the card under the pointer,
 // levels, biggest finale, the ship that flies or that a press would choose, 1 while a
 // train, a hot beam or a surge is announced, seconds since the last discharge, how many drones of
-// each kind have broken since the game was opened, and the map.
-gpu var board = Array<f32, 25>()
+// each kind have broken since the game was opened, the map, the coins this run has cost,
+// and the seconds left to pay for another try.
+gpu var board = Array<f32, 27>()
 
 forall x, y in 0..SCREEN_WIDTH, 0..SCREEN_HEIGHT
     paint[(y * SCREEN_WIDTH + x) * CHANNELS + 3] = 1.0
@@ -450,6 +454,8 @@ gpu frame
         var ramming = run_a[RAMMING]
         var charge = run_a[CHARGE]
         var picks = run_a[PICKS]
+        var coins = run_a[COINS]
+        var count = run_a[COUNT]
         var draw = run_a[DRAW]
         var pull = max(0.0, run_a[PULL] - step)
         var firing = run_a[PULL] > 0.0 and pull == 0.0
@@ -572,6 +578,7 @@ gpu frame
                 if not calm: slow = END_SLOW
                 phase = OVER
                 clock = 0.0
+                if can_continue(wave as int): count = CONTINUE_SECONDS
             else if clock >= WAVE_SECONDS
                 phase = FINALE
                 clock = 0.0
@@ -601,6 +608,21 @@ gpu frame
                 draw = tick
                 clock = 0.0
                 if picks < 0.5 or not can_offer(levels): opening = true
+        else if phase == OVER and count > 0.0
+            // Another coin buys the same wave again, with the upgrades the ship has.
+            if chain == 0.0 and clock > CURTAIN_SECONDS: count = max(0.0, count - real_step)
+            if pressed and chain == 0.0 and clock > RETRY_SECONDS
+                if is_quit(pointer_x / PIXELS_PER_POINT, pointer_y / PIXELS_PER_POINT)
+                    count = 0.0
+                else
+                    starting = 1.0
+                    opening = true
+                    wave -= 1.0
+                    coins += 1.0
+                    count = 0.0
+                    plates = most_plates(level(levels, PLATING))
+            // The results stay for a moment, even when somebody presses just now.
+            if count == 0.0: clock = CURTAIN_SECONDS
         else if pressed and (phase == WAITING or clock > RETRY_SECONDS)
             starting = 1.0
             opening = true
@@ -613,6 +635,7 @@ gpu frame
             longest = 0.0
             score = 0.0
             biggest = 0.0
+            coins = 1.0
 
         if opening
             phase = FLYING
@@ -629,11 +652,11 @@ gpu frame
         let laying = tick == 1.0 or map != run_a[MAP] as int
         if laying and phase == FLYING
             starting = 1.0
-            // Each new place in the first five waves begins with whole armour.
+            // Each new place in the first waves begins with whole armour.
             if wave <= WAVES as f32: plates = most_plates(level(levels, PLATING))
 
         let awake = run_a[AWAKE] > 0.5 or frame.hovering
-        let offering = phase == WAITING and awake or phase == OVER and chain == 0.0 and clock > CURTAIN_SECONDS
+        let offering = phase == WAITING and awake or phase == OVER and count == 0.0 and chain == 0.0 and clock > CURTAIN_SECONDS
         var ship_pointed = ship
         if offering and under != NO_SHIP: ship_pointed = under as f32
 
@@ -761,6 +784,8 @@ gpu frame
         run_b[LEVELS] = levels as f32
         run_b[PICKS] = picks
         run_b[DRAW] = draw
+        run_b[COINS] = coins
+        run_b[COUNT] = count
         run_b[GUN] = gun
         run_b[TARGET] = target as f32
         run_b[SHOT_X] = shot_x
@@ -835,6 +860,8 @@ gpu frame
         for kind in 0..KINDS
             board[19 + kind] = atomic_add(tally, BROKEN + kind, 0 as i32) as f32
         board[24] = map as f32
+        board[25] = coins
+        board[26] = count
 
     // 2. Lay. A new map is laid out in one frame, and then stays.
     forall cell in 0..CELLS
@@ -2011,7 +2038,8 @@ gpu frame
         // stands in light.
         let ship = ship_under(x, y)
         let chosen_ship = ship == run_b[POINTED] as int
-        if offering or choosing
+        let asking = run_b[COUNT] > 0.0 and run_b[COUNT] < CONTINUE_SECONDS
+        if offering or choosing or asking
             red *= 0.3
             green *= 0.3
             blue *= 0.3

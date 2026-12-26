@@ -77,3 +77,10 @@ fn a_card_has_a_pip_for_each_level()
         assert_eq(pip_at(x, PIP_DEPTH), pip)
     assert_eq(pip_at(CARD_WIDTH * 0.5 + PIP_STRIDE * 2.0, PIP_DEPTH), NO_CARD)
     assert_eq(pip_at(CARD_WIDTH * 0.5, PIP_DEPTH + PIP_SIZE + 1.0), NO_CARD)
+
+@test
+fn the_way_out_of_a_lost_run_is_small()
+    let middle = SCREEN_WIDTH as f32 / PIXELS_PER_POINT * 0.5
+    assert(is_quit(middle, QUIT_TOP + 1.0))
+    assert(not is_quit(middle, QUIT_TOP - 1.0))
+    assert(not is_quit(QUIT_LEFT - 1.0, QUIT_TOP + 1.0))

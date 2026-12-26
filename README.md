@@ -11,13 +11,14 @@ Afkade is a browser game in the making. Thousands of drones chase you through
 the night, and where you fly decides how tightly they pack. Stay close to them to build up charge, then press: a spark
 jumps from drone to drone until it meets a gap.
 
-A run is five waves of 60 seconds. Each ends in a finale that lights whatever you
+A run is six waves of 60 seconds. Each ends in a finale that lights whatever you
 have gathered, and the bigger the crowd, the more upgrades you pick for the next
 wave: sparks that leap over gaps, a mine that waits for your next discharge, an
-undertow that pulls the crowd in. Clear all five and the waves go on, each harder
-than the one before, until the swarm gets you.
+undertow that pulls the crowd in. Clear all six and the waves go on, each harder
+than the one before, until the swarm gets you. Before that, another coin buys the wave
+you lost once more.
 
-The run leads through different places, each with drones and a danger of its own. A
+The run leads through three places, two waves in each, all with drones and a danger of its own. A
 freight train cuts through the crowd in Halcyon Yard. In Glass Dunes a hot beam hunts
 you, and you can drag it through the swarm. The canals of The Undercity carry a spark
 far, until lightning runs through them on its own.
@@ -98,7 +99,7 @@ make serve                  # http://localhost:8000
 | `make gate` | Everything below except `serve`. Run it before a commit. |
 | `make check` | Formatting, errors and warnings. |
 | `make test` | The tests, on the CPU. |
-| `make smoke` | Builds the game and plays it on the GPU without a browser: a wave, an upgrade, a loss, a new run. Needs [Deno](https://deno.com). |
+| `make smoke` | Builds the game and plays it on the GPU without a browser: a wave, an upgrade, a loss, another coin, a new run. Needs [Deno](https://deno.com). |
 | `make serve` | Builds the site and serves it locally. |
 
 ```

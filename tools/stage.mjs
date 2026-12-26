@@ -15,7 +15,7 @@ const BOARD = [
   "phase", "seconds", "score", "chain", "longest", "plates", "charge", "alive",
   "wave", "picks", "left", "middle", "right", "card", "levels", "biggest",
   "ship", "train", "fired", "mites", "darters", "cells", "insulators", "brutes",
-  "map",
+  "map", "coins", "count",
 ];
 export const PHASE = { waiting: 0, flying: 1, finale: 2, over: 3, choosing: 4 };
 

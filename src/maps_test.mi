@@ -95,8 +95,14 @@ fn a_run_begins_in_the_yard()
 @test
 fn the_endless_waves_lead_through_every_map()
     for wave in WAVES + 1..WAVES * 4
-        assert_eq(map_of(wave + MAPS), map_of(wave))
-        assert(map_of(wave + 1) != map_of(wave))
+        assert_eq(map_of(wave + MAPS * WAVES_PER_MAP), map_of(wave))
+        assert(map_of(wave + WAVES_PER_MAP) != map_of(wave))
+
+@test
+fn the_first_waves_show_every_map()
+    for map in 0..MAPS
+        assert_eq(map_of(map * WAVES_PER_MAP + 1), map)
+    assert_eq(map_of(WAVES), MAPS - 1)
 
 @test
 fn every_map_has_stacks_and_lamps_of_its_own()

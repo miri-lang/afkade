@@ -84,10 +84,23 @@ fn every_wave_is_harder_than_the_one_before()
         assert(head_start(wave) >= head_start(wave - 1))
 
 @test
-fn the_fifth_wave_is_at_full_strength()
+fn the_last_of_the_first_waves_is_at_full_strength()
     assert_eq(drone_harm(WAVES), DAMAGE)
     assert_eq(crowd_pace(WAVES), 1.0)
     assert_eq(head_start(WAVES), 0.0)
+
+@test
+fn no_step_between_the_first_waves_is_steep()
+    for wave in 2..WAVES + 1
+        assert(drone_harm(wave) <= drone_harm(wave - 1) * 1.51)
+        assert(crowd_pace(wave) <= crowd_pace(wave - 1) * 1.15)
+        assert(full_crowd(wave) <= full_crowd(wave - 1) * 17 / 10)
+
+@test
+fn a_coin_buys_any_wave_but_an_endless_one()
+    assert(can_continue(1))
+    assert(can_continue(WAVES))
+    assert(not can_continue(WAVES + 1))
 
 @test
 fn no_crowd_outruns_the_player()

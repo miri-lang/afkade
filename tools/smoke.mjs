@@ -2,7 +2,8 @@
 // Copyright (c) Viacheslav Shynkarenko
 
 // Plays the built game on the GPU without a browser: a wave, its finale, an
-// upgrade, the wave after it until the swarm wins, and the start of a new run.
+// upgrade, the wave after it until the swarm wins, another coin for the same wave, and
+// the start of a new run.
 //
 //   deno run --allow-read --unstable-webgpu tools/smoke.mjs build/site [picture.png]
 //
@@ -33,6 +34,9 @@ const TILT = 0.6;
 // this many of them wide.
 const POINTS_ACROSS = 1280;
 const THIRD_SHIP = [756, 350];
+
+// The words that end a lost run, as `src/panels.mi` places them.
+const QUIT = [640, 640];
 
 // The middle of the first card, as `src/upgrades.mi` places it.
 const FIRST_CARD = [340, 367];
@@ -121,7 +125,24 @@ check(stage.board.score === score, "the score did not last into the second wave"
 
 stage.point(width / 2, height / 2);
 await until(PHASE.over, "the swarm did not end the run", () => {});
+const lost = stage.board;
 await frames(150);
+check(stage.board.count > 0, "a lost run did not ask for another coin");
+stage.press();
+await frames(3);
+const tried = stage.board;
+check(tried.phase === PHASE.flying && tried.wave === 2 && tried.coins === 2, "another coin did not buy the wave again");
+check(tried.levels === lost.levels && tried.score >= lost.score, "another coin did not keep the upgrades and the score");
+check(tried.plates >= 3, "another coin did not mend the ship");
+
+await until(PHASE.over, "the swarm did not end the second try", () => {});
+await frames(150);
+pointAt(QUIT);
+await frames(3);
+stage.press();
+await frames(3);
+check(stage.board.phase === PHASE.over && stage.board.count === 0, "the way out did not end the run");
+await frames(60);
 stage.press();
 await frames(3);
 const again = stage.board;

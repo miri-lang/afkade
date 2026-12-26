@@ -16,13 +16,14 @@ const FLYING = 1;
 const FINALE = 2;
 const OVER = 3;
 const CHOOSING = 4;
-const WAVES = 5;
+const WAVES = 6;
 const WAVE_SECONDS = 60;
 const SHEETS = ["art.webp", "dunes.webp", "undercity.webp"];
 // The danger of each map announces itself with a sound.
 const DANGERS = [sound.train, sound.beam, sound.surge];
 const KINDS = 5;
 const CURTAIN_SECONDS = 1.3;
+const CONTINUE_SECONDS = 10;
 const LOST_FADE = 1.5;
 const MOST_SEEDS = 1000000;
 const BEST = "afkade.best";
@@ -56,10 +57,11 @@ const LEVEL_BASE = 4;
 // What is new in each wave, shown while the wave starts.
 const NEWS = [
   ["Gather them", "Stay close to charge, then press."],
-  ["Trains and Darters", "Leave the track when it lights up. Dodge the pink streak."],
+  ["Freight trains", "Leave the track when it lights up. Cells burst and carry a chain."],
   ["Glass Dunes", "A hot beam hunts you. Drag it through the crowd."],
-  ["Insulators and Brutes", "No chain passes an Insulator. Light a Brute twice."],
+  ["The Grounder", "It stops every chain. Stay close until your gun breaks it."],
   ["The Undercity", "Water carries your spark. Leave a canal that glows."],
+  ["The flood", "The last of the six, around a giant Grounder."],
 ];
 const ENDLESS = ["Endless", "Every wave is faster and hits harder. How far do you get?"];
 const NEWS_SECONDS = 5;
@@ -130,19 +132,26 @@ function showChoice({ wave, finaleLit, picks, offers, levels }) {
   write(find("#choice .under"), `${number(finaleLit)} drones lit. Pick ${picks > 1 ? `${picks} upgrades` : "an upgrade"}.`);
 }
 
-function showEnd({ score, longest, wave, levels, biggest }) {
-  const best = recall(BEST);
-  if (score > best) remember(BEST, score);
+// The best score is one that took a single coin, so it is settled at the first loss.
+let isRecord = false;
+
+function settle(score) {
+  isRecord = score > recall(BEST);
+  if (isRecord) remember(BEST, score);
+}
+
+function showEnd({ score, longest, wave, levels, biggest, coins }) {
   write(find("#end .headline"), "Game over");
-  const results = [["Score", score], ["Best", Math.max(best, score)], ["Longest chain", longest], ["Biggest finale", biggest]];
+  const results = [["Score", score], [coins > 1 ? "Best on one coin" : "Best", recall(BEST)], ["Longest chain", longest], ["Biggest finale", biggest]];
   find("#end dl").replaceChildren(...results.map(([name, value]) => {
     const result = document.createElement("div");
     result.append(create("dt", name), create("dd", number(value), "ink"));
     return result;
   }));
   write(find("#end .under"), [
-    score > best && "A new best.",
-    wave > WAVES ? `You cleared all five and got to wave ${wave}.` : `The swarm got you in wave ${wave} of ${WAVES}.`,
+    isRecord && "A new best.",
+    wave > WAVES ? `You cleared all six and got to wave ${wave}.` : `The swarm got you in wave ${wave} of ${WAVES}.`,
+    coins > 1 && `You paid ${coins} coins.`,
     levels > 0 && `You flew with ${build(levels)}.`,
   ].filter(Boolean).join(" "));
 }
@@ -152,19 +161,20 @@ function showNews(wave) {
   element("news").replaceChildren(create("p", name, "ink"), create("p", hint));
 }
 
-let before = { phase: -1, chain: 0, plates: 0, picks: 0, levels: 0, ended: false, finaleLit: 0, ship: -1, wave: 0, running: false, danger: 0, fired: 0, broken: [] };
+let before = { phase: -1, chain: 0, plates: 0, picks: 0, levels: 0, ended: false, asking: false, coins: 0, count: 0, finaleLit: 0, ship: -1, wave: 0, running: false, danger: 0, fired: 0, broken: [] };
 
 function show(values) {
   const [phase, seconds, score, chain, longest, plates, , , wave, picks, first, second, third, , levels, biggest, ship, danger, fired, ...rest] = values;
   const broken = rest.slice(0, KINDS);
-  const map = rest[KINDS];
+  const [map, coins, count] = rest.slice(KINDS);
   const playing = phase === FLYING || phase === FINALE;
   const running = playing || phase === CHOOSING;
   // The chain goes back to 0 when it is counted, so its last value is kept.
   const finaleLit = phase === FINALE ? Math.max(chain, before.finaleLit) : phase === CHOOSING ? before.finaleLit : 0;
   // The last chain of a lost run may still be burning, so the result waits.
-  const ended = phase === OVER && chain === 0 && seconds > CURTAIN_SECONDS;
-  const board = { phase, score, chain, longest, plates, wave, picks, levels, biggest, finaleLit, ended, ship, running, danger, fired, broken, offers: [first, second, third] };
+  const asking = phase === OVER && count > 0 && count < CONTINUE_SECONDS;
+  const ended = phase === OVER && chain === 0 && count === 0 && seconds >= CURTAIN_SECONDS;
+  const board = { phase, score, chain, longest, plates, wave, picks, levels, biggest, finaleLit, ended, asking, coins, count, ship, running, danger, fired, broken, offers: [first, second, third] };
 
   const left = WAVE_SECONDS - seconds;
   const waiting = phase === WAITING || ended;
@@ -175,6 +185,7 @@ function show(values) {
   element("news").hidden = phase !== FLYING || seconds > NEWS_SECONDS || chain > 0;
   element("choice").hidden = phase !== CHOOSING;
   element("end").hidden = !ended;
+  element("continue").hidden = !asking;
   element("ships").hidden = !waiting;
   element("press").hidden = !waiting;
   element("best").hidden = phase !== WAITING || recall(BEST) === 0;
@@ -182,12 +193,14 @@ function show(values) {
   write(find("#score .number"), digits(score));
   write(element("wave"), phase === FINALE ? "Finale" : `Wave ${wave}`);
   write(element("last"), String(Math.ceil(left)));
+  write(element("count"), String(Math.floor(count)));
   write(find("#chain .number"), `x${number(chain)}`);
   element("chain").dataset.tier = tier(chain);
   element("chain").classList.toggle("finale", phase !== FLYING);
 
   if (wave !== before.wave) showNews(wave);
   if (phase === CHOOSING && (before.phase !== CHOOSING || picks !== before.picks)) showChoice(board);
+  if (coins === 1 && (asking || ended) && !before.asking && !before.ended) settle(score);
   if (ended && !before.ended) showEnd(board);
   if (ship !== before.ship) showShip(ship);
   if (phase === FLYING && before.phase !== FLYING) remember(SHIP, ship);
@@ -199,6 +212,8 @@ function show(values) {
   else if (chain > before.chain) sound.climb(chain);
   if (levels !== before.levels && levels > 0) sound.pick();
   if (ended && !before.ended) sound.over();
+  if (asking && Math.floor(count) !== Math.floor(before.count)) sound.count(Math.floor(count));
+  if (coins > before.coins && before.coins > 0) sound.coin();
   if (fired < before.fired) sound.discharge();
   if (danger > before.danger) DANGERS[map]();
   broken.forEach((count, kind) => {

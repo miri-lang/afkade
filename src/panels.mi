@@ -55,6 +55,11 @@ const CHAIN_LEFT = 1069.0
 const CHAIN_TOP = 279.0
 const CHAIN_BOTTOM = 359.0
 
+// The words that end a lost run instead of paying for another try, in the middle below.
+const QUIT_TOP = 610.0
+const QUIT_LEFT = 480.0
+const QUIT_RIGHT = 800.0
+
 const PIP_SIZE = 8.0
 const PIP_STRIDE = 26.0
 const PIP_DEPTH = 340.0
@@ -118,6 +123,10 @@ fn near_meters(x f32, y f32) bool
 /// Whether `panel` shows its piece upside down: the ink that comes from the right.
 fn is_turned(panel int) bool
     panel == CHAIN_INK
+
+/// Whether a press at a point of the screen ends a lost run for good.
+fn is_quit(x f32, y f32) bool
+    y >= QUIT_TOP and x >= QUIT_LEFT and x < QUIT_RIGHT
 
 /// How far along the glass of a tube `u` is, 0 at its left end and 1 at its right.
 fn along_glass(u f32) f32

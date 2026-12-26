@@ -53,8 +53,8 @@ fn an_upgrade_at_its_highest_level_is_not_offered()
         assert_eq(offered(all_but(LURE), 0, draw), LURE)
 
 @test
-fn the_first_five_waves_leave_three_to_offer()
-    // Three upgrades after each wave but the fifth fill at most four of them.
+fn the_first_waves_leave_three_to_offer()
+    // Three upgrades after each wave but the last fill at most five of them.
     assert((WAVES - 1) * 3 / HIGHEST_LEVEL <= UPGRADES - OFFERS)
 
 @test

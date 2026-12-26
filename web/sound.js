@@ -140,6 +140,11 @@ export function coin() {
   for (let i = 0; i < 6; i++) tone(note(6 + i), note(6 + i), 0.3, 0.35, "triangle", 0.4 + i * 0.09);
 }
 
+/** The countdown to the end of a lost run, with so many seconds `left`. */
+export function count(left) {
+  tone(left > 3 ? 440 : 660, left > 3 ? 420 : 640, 0.16, 0.45, "square");
+}
+
 /** So many `drones` of `kind` that have just broken. */
 export function broke(kind, drones) {
   if (kind === 0 && drones < FEW_MITES) return;

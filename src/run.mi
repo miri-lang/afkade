@@ -11,7 +11,7 @@ use local.tuning
 fn full_crowd(wave int) int
     CROWDS[min(max(wave, 1), WAVES) - 1]
 
-/// How many endless waves were begun: `wave` counted from the last of the first five.
+/// How many endless waves were begun: `wave` counted from the last of the first `WAVES`.
 fn endless(wave int) f32
     max(wave - WAVES, 0) as f32
 
@@ -24,6 +24,10 @@ fn drone_harm(wave int) f32
 fn crowd_pace(wave int) f32
     let pace f32 = SPEED_SHARE[min(max(wave, 1), WAVES) - 1]
     min(MOST_SPEED, pace + endless(wave) * EXTRA_SPEED) as f32
+
+/// Whether a coin buys `wave` again. The endless waves take none.
+fn can_continue(wave int) bool
+    wave <= WAVES
 
 /// Where the clocks of the Darters and the train of `wave` start again, in seconds.
 fn head_start(wave int) f32

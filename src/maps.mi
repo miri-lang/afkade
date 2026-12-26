@@ -18,9 +18,6 @@ const DUNES = 1
 const UNDERCITY = 2
 const MAPS = 3
 
-// The map of each of the first waves.
-const MAP_OF_WAVE = [0, 0, 1, 1, 2]
-
 // The stacks, one column of these lists for each, those of one map after those of the
 // other. `FIRST_STACK` says where each map begins, and at last where the lists end. Places and sizes are in cells of
 // the grid, heights in arena units.
@@ -61,11 +58,9 @@ const CANALS_ALONG_X = 2
 const CANAL_AT [f32; 5] = [760.0, 1960.0, 900.0, 2240.0, 3700.0]
 const CANAL_HALF = 50.0
 
-/// The map `wave` is flown on. After the first five waves they take turns.
+/// The map `wave` is flown on. Each has `WAVES_PER_MAP` waves, and then they start over.
 fn map_of(wave int) int
-    if wave < 1: return YARD
-    if wave <= WAVES: return MAP_OF_WAVE[wave - 1]
-    (wave - WAVES - 1) % MAPS
+    (max(wave, 1) - 1) / WAVES_PER_MAP % MAPS
 
 /// Whether `stack` is a bank of mirrors.
 fn is_mirror(stack int) bool
