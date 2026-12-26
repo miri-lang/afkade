@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) Viacheslav Shynkarenko
 
+use system.math
 use system.testing.{assert, assert_eq}
 use local.light
 
@@ -48,3 +49,10 @@ fn a_ball_is_darkest_at_its_rim_and_ends_there()
     assert(ball(0.0, 4.0) == 1.0)
     assert(ball(3.9, 4.0) < 0.25 and ball(3.9, 4.0) > 0.0)
     assert(ball(4.0, 4.0) == 0.0)
+
+@test
+fn a_halo_spreads_light_and_adds_none()
+    var whole = 0.0
+    for near in 0..29
+        whole += halo(abs(near - 14) as f32, 15.0)
+    assert(abs(whole - 1.0) < 0.01)

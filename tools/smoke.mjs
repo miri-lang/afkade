@@ -29,6 +29,9 @@ const TURN = 2;
 const CIRCLE = 450;
 const TILT = 0.6;
 
+// The middle of the third ship, as `src/ships.mi` places it.
+const THIRD_SHIP = [756, 258];
+
 // The middle of the first card, as `src/upgrades.mi` places it.
 const FIRST_CARD = [300, 370];
 
@@ -60,10 +63,15 @@ async function until(phase, problem, steer) {
 
 await frames(3);
 check(stage.board.phase === PHASE.waiting, "the game did not wait for a press");
+stage.point(...THIRD_SHIP);
+await frames(3);
+check(stage.board.ship === 2, "pointing at a ship did not light it up");
 stage.press();
 await frames(3);
 check(stage.board.phase === PHASE.flying && stage.board.wave === 1, "a press did not start a run");
+stage.point(width / 2, height / 2);
 await frames(30);
+check(stage.board.ship === 2, "a press on a ship did not choose it");
 check(stage.board.alive > 0, "a run started without a swarm");
 
 let jumped = 0;

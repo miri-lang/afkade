@@ -14,15 +14,16 @@ import { deflateSync } from "node:zlib";
 const BOARD = [
   "phase", "seconds", "score", "chain", "longest", "plates", "charge", "alive",
   "wave", "picks", "left", "middle", "right", "card", "levels", "biggest",
+  "ship",
 ];
 export const PHASE = { waiting: 0, flying: 1, finale: 2, over: 3, choosing: 4 };
 
 /**
  * Mounts the game in `site` and returns the controls to play it with.
- * `settings` is what the page would tell it: a seed, and 1 for less motion. `art`
- * is the atlas as the page would hand it over. Without it the yard is black.
+ * `settings` is what the page would tell it: a seed, 1 for less motion, and a ship.
+ * `art` is the atlas as the page would hand it over. Without it the yard is black.
  */
-export async function openStage(site, settings = [0, 0], art = null) {
+export async function openStage(site, settings = [0, 0, 0], art = null) {
   const { mount } = await import(pathToFileURL(resolve(site, "miri-gpu.js")).href);
   const manifest = JSON.parse(readFileSync(resolve(site, "afkade.json"), "utf8"));
   const { width, height } = manifest.canvas;

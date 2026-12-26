@@ -36,10 +36,10 @@ const HIGH_TEXELS = 80
 const RAIL_ART_X = 320
 const RAIL_ART_Y = 2464
 
-// The sprites are square.
-const PLAYER_ART_X = 512
-const PLAYER_ART_Y = 2208
-const PLAYER_TEXELS = 128
+// The sprites are square. The ships stand side by side.
+const SHIP_ART_X = 640
+const SHIP_ART_Y = 2464
+const SHIP_TEXELS = 192
 const DRONE_ART_X = 640
 const DRONE_ART_Y = 2208
 const DRONE_TEXELS = 32

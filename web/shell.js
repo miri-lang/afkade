@@ -18,6 +18,10 @@ const WAVES = 5;
 const WAVE_SECONDS = 60;
 const MOST_SEEDS = 1000000;
 const BEST = "afkade.best";
+const SHIP = "afkade.ship";
+
+// In the order of `src/ships.mi`, where the kernels know where each one stands.
+const SHIPS = ["Bastion", "Stormray", "Hornet", "Regent"];
 
 // In the order of `src/upgrades.mi`, where the kernels know what each one does.
 const UPGRADES = [
@@ -56,18 +60,19 @@ function explain(message) {
   element("notice").hidden = false;
 }
 
-// Storage can be switched off in a browser. The game then forgets the best score.
-function best() {
+// Storage can be switched off in a browser. The game then forgets the best score and
+// the ship.
+function recall(name) {
   try {
-    return Number(localStorage.getItem(BEST)) || 0;
+    return Number(localStorage.getItem(name)) || 0;
   } catch {
     return 0;
   }
 }
 
-function remember(score) {
+function remember(name, value) {
   try {
-    localStorage.setItem(BEST, String(score));
+    localStorage.setItem(name, String(value));
   } catch {}
 }
 
@@ -104,8 +109,8 @@ function showChoice(board) {
 }
 
 function showEnd({ score, longest, plates, wave, levels, biggest }) {
-  const before = best();
-  if (score > before) remember(score);
+  const before = recall(BEST);
+  if (score > before) remember(BEST, score);
   element("message").replaceChildren(...paragraphs(
     plates > 0 ? "You lit up all five waves." : `The swarm got you in wave ${wave} of ${WAVES}.`,
     `Score ${number(score)}. Longest chain ${number(longest)}. Biggest finale ${number(biggest)}.`,
@@ -115,16 +120,16 @@ function showEnd({ score, longest, plates, wave, levels, biggest }) {
   ));
 }
 
-let before = { phase: WAITING, chain: 0, plates: 0, picks: 0, levels: 0, ended: false, finaleLit: 0 };
+let before = { phase: WAITING, chain: 0, plates: 0, picks: 0, levels: 0, ended: false, finaleLit: 0, ship: -1 };
 
 function show(values) {
-  const [phase, seconds, score, chain, longest, plates, , , wave, picks, left, middle, right, , levels, biggest] = values;
+  const [phase, seconds, score, chain, longest, plates, , , wave, picks, left, middle, right, , levels, biggest, ship] = values;
   const playing = phase === FLYING || phase === FINALE;
   // The chain goes back to 0 when it is counted, so its last value is kept.
   const finaleLit = phase === FINALE ? Math.max(chain, before.finaleLit) : phase === CHOOSING ? before.finaleLit : 0;
   // The last chain of a lost run may still be burning, so the result waits.
   const ended = phase === OVER && chain === 0;
-  const board = { phase, score, chain, longest, plates, wave, picks, levels, biggest, finaleLit, ended, offers: [left, middle, right] };
+  const board = { phase, score, chain, longest, plates, wave, picks, levels, biggest, finaleLit, ended, ship, offers: [left, middle, right] };
 
   element("score").hidden = phase === WAITING;
   element("clock").hidden = phase !== FLYING;
@@ -132,6 +137,8 @@ function show(values) {
   element("news").hidden = phase !== FLYING || seconds > NEWS_SECONDS || chain > 0;
   element("news").textContent = NEWS[wave - 1] ?? "";
   element("choice").hidden = phase !== CHOOSING;
+  element("title").hidden = phase !== WAITING;
+  element("ships").hidden = phase !== WAITING && !ended;
   element("message").hidden = phase !== WAITING && !ended;
   element("score").textContent = number(score);
   element("clock").textContent = `Wave ${wave}   ${Math.ceil(WAVE_SECONDS - seconds)}`;
@@ -140,6 +147,8 @@ function show(values) {
 
   if (phase === CHOOSING && (before.phase !== CHOOSING || picks !== before.picks)) showChoice(board);
   if (ended && !before.ended) showEnd(board);
+  if (ship !== before.ship) showShip(ship);
+  if (phase === FLYING && before.phase !== FLYING) remember(SHIP, ship);
 
   if (tier(chain) > tier(before.chain)) sound.boom(tier(chain));
   else if (chain > before.chain) sound.climb(chain);
@@ -147,6 +156,11 @@ function show(values) {
   if (phase === OVER && before.phase === FLYING) sound.lost();
   else if (playing && before.phase === FLYING && Math.ceil(plates) < Math.ceil(before.plates)) sound.hit();
   before = board;
+}
+
+function showShip(chosen) {
+  element("ships").replaceChildren(...paragraphs(...SHIPS));
+  element("ships").children[chosen].className = "chosen";
 }
 
 function showMute() {
@@ -179,9 +193,9 @@ async function start() {
   if (!response.ok) throw new Error(`afkade.json: HTTP ${response.status}`);
   const manifest = await response.json();
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  // The game reads these two numbers once, before its first frame.
+  // The game reads these numbers once, before its first frame.
   const settings = manifest.buffers.find(({ name }) => name === "settings");
-  settings.initialData = [Math.floor(Math.random() * MOST_SEEDS), calm ? 1 : 0];
+  settings.initialData = [Math.floor(Math.random() * MOST_SEEDS), calm ? 1 : 0, Math.min(recall(SHIP), SHIPS.length - 1)];
   manifest.buffers.find(({ name }) => name === "art").initialData = await texels("art.webp");
   await mount(element("screen"), manifest, { statsBuffer: "board", statsHz: 20, onStats: show });
 }

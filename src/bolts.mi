@@ -1,12 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) Viacheslav Shynkarenko
 
-// The fire and the lightning in a chain: how a lit drone burns, which drones carry a
-// bolt on, and the shape of a bolt.
+// The fire and the lightning in a chain: how a lit drone burns, how a bolt grows with
+// the spark, and the shape and the light of a bolt.
+//
+// Every lit drone knows the root its bolt began at, and how many jumps ago that was.
+// After enough jumps a few of them end an arc there: it is drawn from the root to
+// them, and they are the root of what comes after.
 
 use system.math
 use local.swarm
 use local.tuning
+
+// The jumps of a drone that belongs to no bolt.
+const SPENT = 99
 
 /// How bright a drone burns, `burning` seconds after it was lit: a flare, and then a
 /// weak glow, so bolts show behind the edge of a chain.
@@ -14,21 +21,45 @@ fn flame(burning f32) f32
     let flare = max(0.0, 1.0 - burning / FLARE_SECONDS)
     flare * FLARE + max(0.0, 1.0 - burning / BURN_SECONDS) * AFTERGLOW
 
-/// The share of the drones lit by one with `strength` of a bolt that carry its trunk
-/// on.
-fn bolt_share(strength f32) f32
-    if strength == BOLT_TRUNK: return TRUNK_SHARE
-    NEW_TRUNKS
+/// How many jumps an arc spans at least. The wide view shows longer ones.
+fn arc_jumps(wide f32) int
+    mix(ARC_JUMPS, WIDE_ARC_JUMPS, wide) as int
 
-/// How bright a bolt of `strength` is, `burning` seconds after its drone was lit. A
-/// trunk lasts as long as the drone burns, a twig only flashes.
-fn bolt_light(strength f32, burning f32) f32
-    if strength <= 0.0 or burning <= 0.0: return 0.0
-    let lasts f32 = BURN_SECONDS if strength == BOLT_TRUNK else TWIG_SECONDS
-    max(0.0, 1.0 - burning / lasts) * strength * BOLT_POWER
+/// The jumps of a drone lit by one that is `jumps` away from its root. A bolt that
+/// has not ended an arc by `longest` is spent.
+fn jumped_on(jumps int, longest int) int
+    if jumps >= longest: return SPENT
+    jumps + 1
 
-/// How far kink number `kink` of a bolt lies beside the straight line, in -1..1. The
-/// ends lie on it. `shape` picks one of many forms for the bolt of drone `who`.
-fn bolt_kink(who int, kink int, kinks int, shape int) f32
-    if kink <= 0 or kink >= kinks: return 0.0
-    chance(who * 64 + kink, shape) * 2.0 - 1.0
+/// How far a bolt lies beside the straight line at `share` of its way, as a part of
+/// its length. Both ends lie on the line. The large bends follow from `who`, the
+/// small ones change with `crackle`.
+fn bolt_bend(who int, share f32, crackle int) f32
+    var bend f32 = 0.0
+    var size f32 = BOLT_SWAY
+    var kinks = BOLT_KINKS
+    for octave in 0..BOLT_OCTAVES
+        let along = share * kinks as f32
+        let kink = floor(along) as int
+        let form = octave * 64 + (0 if octave < 2 else crackle * 1024)
+        let before = chance(who, form + kink)
+        let after = chance(who, form + kink + 1)
+        bend += (mix(before, after, along - kink as f32) - 0.5) * size
+        size *= 0.55
+        kinks *= 2
+    bend * min(1.0, min(share, 1.0 - share) * 6.0)
+
+/// How bright a bolt is, `age` seconds after it struck: steady at first, then it
+/// dies away.
+fn bolt_light(age f32) f32
+    let left = clamp(1.0 - age / BOLT_SECONDS, 0.0, 1.0)
+    min(1.0, left * 1.6) * left
+
+/// How bright a flying spark is, `age` seconds after its bolt struck.
+fn spark_light(age f32) f32
+    clamp(1.0 - age / SPARKS_SECONDS, 0.0, 1.0)
+
+/// How far a flying spark got in `age` seconds, as a part of its whole way. The air
+/// slows it down.
+fn spark_flight(age f32) f32
+    1.0 - exp(-3.0 * age)

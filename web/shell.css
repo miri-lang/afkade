@@ -35,7 +35,7 @@ canvas {
 }
 
 /* The words lie over the picture and let the pointer through to the game. */
-#score, #clock, #chain, #news, #message, #choice {
+#score, #clock, #chain, #news, #message, #choice, #title, #ships {
   position: absolute;
   margin: 0;
   pointer-events: none;
@@ -95,7 +95,15 @@ canvas {
   text-shadow: 0 0 0.6em #07070f, 0 0 0.6em #07070f;
 }
 
-#message h1, #message p { margin: 0.3em; }
+#message p { margin: 0.3em; }
+
+#title { top: 5%; width: 100%; text-align: center; font-size: 6cqw; line-height: 1.2; color: #ffb454; text-shadow: 0 0 0.4em #07070f; }
+
+/* The names stand under the ships the game draws, at the places `src/ships.mi`
+   gives: 208 pixels wide and 232 apart, of 1280 by 720. */
+#ships { top: 46.5%; left: 14.69%; width: 70.63%; display: grid; grid-template-columns: repeat(4, 16.25cqw); column-gap: 1.875cqw; text-align: center; font-size: 1.6cqw; color: #8d97b0; }
+#ships p { margin: 0; }
+#ships .chosen { color: #ffb454; }
 
 #notice {
   max-width: 32rem;

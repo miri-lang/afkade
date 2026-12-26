@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) Viacheslav Shynkarenko
+
+// The ships a player can fly, and the row of them on the screen before a run. They
+// differ in their looks. The page writes a name under each, in the same order.
+
+use system.math
+use local.art
+use local.tuning
+
+const SHIPS = 4
+const NO_SHIP = -1
+
+// The row, in pixels.
+const SHIPS_LEFT = 188.0
+const SHIP_TOP = 170.0
+const SHIP_WIDTH = 208.0
+const SHIP_HEIGHT = 210.0
+const SHIP_STRIDE = 232.0
+// How wide a ship is drawn in the row, and how far its middle is below the top.
+const SHOWN_SIZE = 150.0
+const SHOWN_MIDDLE = 88.0
+
+/// The ship at a pixel of the screen, or `NO_SHIP`.
+fn ship_under(x f32, y f32) int
+    let ship = floor((x - SHIPS_LEFT) / SHIP_STRIDE)
+    let inside = x - SHIPS_LEFT - ship * SHIP_STRIDE < SHIP_WIDTH
+    if y < SHIP_TOP or y >= SHIP_TOP + SHIP_HEIGHT: return NO_SHIP
+    if ship < 0.0 or ship >= SHIPS as f32 or not inside: return NO_SHIP
+    ship as int
+
+/// Where the middle of `ship` is in the row, from the left of the screen.
+fn shown_x(ship int) f32
+    SHIPS_LEFT + ship as f32 * SHIP_STRIDE + SHIP_WIDTH * 0.5
+
+/// The left edge of the art of `ship` in the atlas.
+fn ship_art_x(ship int) int
+    SHIP_ART_X + ship * SHIP_TEXELS
+
+/// Which way a ship faces that flies at `speed` across the picture: 1 as it is
+/// painted, to the left, and -1 to the right. A slow one stays as it was.
+fn facing(speed f32, before f32) f32
+    if abs(speed) < TURNING_SPEED: return before
+    if speed > 0.0: return -1.0
+    1.0

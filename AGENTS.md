@@ -59,8 +59,8 @@ never a reason to move the work into JavaScript.
 
 They meet in four places only:
 
-- `settings`, a buffer the page fills once, before the first frame: a seed, and
-  whether the player asked for less motion.
+- `settings`, a buffer the page fills once, before the first frame: a seed,
+  whether the player asked for less motion, and the ship flown last time.
 - The pointer, which the driver hands to every frame.
 - `art`, a buffer the page fills once with the pixels of `web/art.webp`. It decodes
   the picture and nothing more: the kernels decide what is drawn from it, and where.

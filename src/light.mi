@@ -6,6 +6,9 @@
 
 use system.math
 
+// Makes the shares of a halo that reaches 15 add up to about 1.
+const HALO = 0.196
+
 /// Brightness at `distance` from a light that reaches `radius`: 1 at its
 /// centre, easing to 0 at the radius and staying there beyond it.
 fn falloff(distance f32, radius f32) f32
@@ -29,6 +32,11 @@ fn grid_line(position f32, spacing f32, thickness f32) f32
 /// `radius`, fading to 0 over the next `edge`. A radius of 0 makes it a disc.
 fn band(distance f32, radius f32, width f32, edge f32) f32
     clamp(1.0 - (abs(distance - radius) - width) / edge, 0.0, 1.0)
+
+/// The share of a light that a soft halo leaves `distance` away along one axis, when it
+/// reaches `reach`: a bright middle in a wide, faint rim.
+fn halo(distance f32, reach f32) f32
+    falloff(distance, reach) / (1.0 + distance * distance * 0.12) * HALO
 
 /// The strength of the glow on a surface near `burning` drones: it grows fast at
 /// first, and never passes 1.
