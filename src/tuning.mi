@@ -156,6 +156,29 @@ const BEAM_WIDTH = 7.0
 const BEAM_HALO = 34.0
 const BEAM_HEAT = 26.0
 
+// The water of the undercity. A drone lit over it throws this many sparks along it, this
+// far. Once in a while a canal glows, and then lightning runs through all of it.
+const WATER_THROWS = 28
+const WATER_REACH = 115.0
+const SURGE_EVERY = 8.0
+const SURGE_WARNING = 1.6
+const SURGE_SECONDS = 0.9
+const SURGE_SPAN = 1500.0
+// A new arc strikes in this part of the frames.
+const SURGE_ARCS = 0.4
+// How deep a canal is, how wide the curb around it, how fast it flows, and for how long a
+// charge shows in it.
+const CANAL_DEPTH = 15.0
+const CURB = 11.0
+const FLOW = 16.0
+const LIVE_SECONDS = 0.45
+
+// Rain: how far apart its columns are, how long a drop falls through, and its light.
+const RAIN_APART = 15.0
+const RAIN_LENGTH = 520.0
+const RAIN_SPEED = 2.4
+const RAIN_LIGHT = 0.17
+
 // A chain that reaches a new tier shakes the picture. A long one also slows the
 // world for a moment.
 const SLOW_FROM_TIER = 3
@@ -183,9 +206,9 @@ const GROUNDER_SCALE = 3.6
 
 // The night: the light everywhere on each map, the lamps, how dark a shadow and each wall is, and
 // what a burning crowd adds.
-const NIGHT_RED [f32; 2] = [0.62, 0.8]
-const NIGHT_GREEN [f32; 2] = [0.52, 0.76]
-const NIGHT_BLUE [f32; 2] = [0.78, 0.95]
+const NIGHT_RED [f32; 3] = [0.62, 0.8, 0.85]
+const NIGHT_GREEN [f32; 3] = [0.52, 0.76, 0.8]
+const NIGHT_BLUE [f32; 3] = [0.78, 0.95, 1.05]
 // One in so many mirrors of the dunes catches the light.
 const BRIGHT_MIRRORS = 0.2
 const LAMP_REACH = 420.0
@@ -276,6 +299,10 @@ const SHARD_SECONDS [f32; 8] = [0.6, 0.7, 0.8, 0.9, 1.4, 1.4, 0.9, 1.3]
 const SHARD_RED [f32; 8] = [0.25, 0.95, 1.0, 0.92, 0.95, 1.0, 0.5, 0.7]
 const SHARD_GREEN [f32; 8] = [0.85, 0.25, 0.72, 0.95, 0.16, 0.8, 0.44, 0.4]
 const SHARD_BLUE [f32; 8] = [0.95, 0.7, 0.15, 1.0, 0.22, 0.45, 0.56, 1.0]
+// The Mites of each map have a colour of their own.
+const MITE_RED [f32; 3] = [0.25, 0.75, 0.6]
+const MITE_GREEN [f32; 3] = [0.85, 0.97, 0.95]
+const MITE_BLUE [f32; 3] = [0.95, 0.95, 0.25]
 const SHARD_SPEED = 130.0
 const GRAVITY = 520.0
 const BOUNCE = 0.45

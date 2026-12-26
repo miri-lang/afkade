@@ -15,8 +15,8 @@ use system.math
 
 const SHEET_WIDTH = 2048
 // For each map: the row its sheet starts at, and how high the full size is.
-const SHEET_TOP = [0, 6656]
-const SHEET_HEIGHT = [3072, 1536]
+const SHEET_TOP = [0, 6656, 9984]
+const SHEET_HEIGHT = [3072, 1536, 1536]
 const SHEET_COPIES = 4
 const SHIP_SHEET = 0
 
@@ -26,11 +26,11 @@ const TEXELS_PER_UNIT = 1.6
 // The floor sections of each map, two beside each other, at the top of its sheet.
 const SECTION = 640.0
 const SECTION_TEXELS = 1024
-const SECTIONS = [4, 2]
+const SECTIONS = [4, 2, 2]
 
 // Four containers, two by two: their long sides, their roofs and their doors. In the dunes
-// they are huts. `BOX_ART_Y` is their row on each sheet, the other rows count from there.
-const BOX_ART_Y = [2048, 1024]
+// they are huts, in the undercity houses. `BOX_ART_Y` is their row on each sheet, the other rows count from there.
+const BOX_ART_Y = [2048, 1024, 1024]
 const CONTAINERS = 4
 const CONTAINER_LENGTH = 160.0
 const CONTAINER_WIDTH = 80.0
@@ -47,6 +47,14 @@ const MIRROR_WIDTH = 80.0
 const MIRROR_ACROSS = 128
 const MIRROR_DOWN = 224
 
+// The wall of a canal, the curb around it, and its water.
+const QUAY_ART_X = 768
+const QUAY_TEXELS = 512
+const QUAY_ROWS = 48
+const CURB_ROWS = 24
+const WATER_ART_X = 1536
+const WATER_TEXELS = 512
+
 const RAIL_ART_X = 320
 const RAIL_ART_Y = 2464
 
@@ -56,7 +64,7 @@ const SHIP_ART_Y = 2464
 const SHIP_TEXELS = 256
 // The kinds of drones stand side by side too, in a row on each sheet.
 const DRONE_ART_X = 640
-const DRONE_ART_Y = [2736, 1440]
+const DRONE_ART_Y = [2736, 1440, 1440]
 const DRONE_TEXELS = 96
 const GROUNDER_ART_X = 0
 const GROUNDER_ART_Y = 2464
@@ -64,7 +72,7 @@ const GROUNDER_TEXELS = 320
 
 // What lies beyond the edge begins at this row of each sheet. The land below repeats, every
 // other time mirrored, so its borders always meet.
-const BEYOND_ART_Y = [5632, 2304]
+const BEYOND_ART_Y = [5632, 2304, 2304]
 const LAND_TEXELS = 1024
 const PLATFORM_ART_X = 1024
 const PLATFORM_TEXELS = 768
@@ -86,6 +94,12 @@ fn texel_at(sheet int, x int, y int, level int) int
     if level == 0: return (SHEET_TOP[sheet] + row) * SHEET_WIDTH + column
     // The copies stand side by side: 0, 1024 and 1536 texels from the left.
     (SHEET_TOP[sheet] + SHEET_HEIGHT[sheet] + row) * SHEET_WIDTH + SHEET_WIDTH - SHEET_WIDTH * 2 / divisor + column
+
+/// A place in a pattern of `length` texels that repeats, every other time mirrored. It keeps
+/// half a texel away from the art beside the pattern.
+fn folded(position f32, length f32) f32
+    let turned = position - floor(position / (length * 2.0)) * length * 2.0
+    clamp(length - abs(turned - length), 0.5, length - 0.5)
 
 /// `position` in a row of `length` texels that repeats, every other time mirrored.
 fn mirrored(position int, length int) int

@@ -54,3 +54,13 @@ fn the_art_of_a_sheet_ends_above_its_smaller_copies()
         assert(BOX_ART_Y[sheet] + ROOF_ART_Y + WIDE_TEXELS * 2 <= DRONE_ART_Y[sheet])
         assert(DRONE_ART_Y[sheet] + DRONE_TEXELS <= SHEET_HEIGHT[sheet])
         assert(SHEET_HEIGHT[sheet] * 3 / 2 <= BEYOND_ART_Y[sheet])
+
+@test
+fn a_folded_pattern_never_leaves_its_art()
+    for step in 0..60
+        let place = folded(step as f32 * 37.0 - 900.0, 512.0)
+        assert(place >= 0.5 and place <= 511.5)
+
+@test
+fn a_folded_pattern_turns_back_at_its_border()
+    assert_eq(folded(500.0, 512.0), folded(524.0, 512.0))

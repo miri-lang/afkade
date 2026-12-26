@@ -127,3 +127,28 @@ fn a_mirror_falls_from_its_back_to_its_front()
 fn the_roof_of_a_container_is_level()
     assert_eq(roof_height(0, 0.0), STACK_HEIGHT[0] as f32)
     assert_eq(roof_height(0, 500.0), STACK_HEIGHT[0] as f32)
+
+@test
+fn nothing_stands_in_a_canal()
+    for stack in FIRST_STACK[UNDERCITY]..FIRST_STACK[UNDERCITY + 1]
+        for canal in 0..CANALS
+            let start = (STACK_ROW[stack] if canal < CANALS_ALONG_X else STACK_COLUMN[stack]) as int
+            let cells = (STACK_ROWS[stack] if canal < CANALS_ALONG_X else STACK_COLUMNS[stack]) as int
+            assert(outside_span(CANAL_AT[canal], start, cells) > CANAL_HALF + PLAYER_RADIUS * 2.0)
+
+@test
+fn a_run_starts_beside_the_water_and_not_over_it()
+    let shore = from_water(ARENA_WIDTH * 0.5, ARENA_HEIGHT * 0.5)
+    assert(shore > 0.0 and shore < NOTICE_RADIUS)
+
+@test
+fn water_is_measured_to_the_nearest_canal()
+    assert_eq(from_water(2000.0, CANAL_AT[0]), -CANAL_HALF)
+    assert_eq(from_water(CANAL_AT[2] + CANAL_HALF + 7.0, 1300.0), 7.0)
+
+@test
+fn the_surge_takes_the_canal_nearest_to_the_player()
+    for canal in 0..CANALS
+        let x = (1500.0 if canal < CANALS_ALONG_X else CANAL_AT[canal]) as f32
+        let y = (CANAL_AT[canal] if canal < CANALS_ALONG_X else 1300.0) as f32
+        assert_eq(nearest_canal(x, y), canal)

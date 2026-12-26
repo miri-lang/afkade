@@ -19,7 +19,8 @@ than the one before, until the swarm gets you.
 
 The run leads through different places, each with drones and a danger of its own. A
 freight train cuts through the crowd in Halcyon Yard. In Glass Dunes a hot beam hunts
-you, and you can drag it through the swarm.
+you, and you can drag it through the swarm. The canals of The Undercity carry a spark
+far, until lightning runs through them on its own.
 
 Four ships are there to choose from, each with an upgrade of its own. The crowd is not
 all alike either: Cells burst and carry a chain over gaps, Insulators stop it, and a
@@ -29,7 +30,7 @@ Every drone, collision, spark and pixel is computed by
 [Miri](https://miri-lang.org) code running on the GPU, on state that stays
 there. There is nothing to install: it runs in a browser with WebGPU.
 
-**Status: a prototype.** A full run can be played, in two places so far. It is steered with the pointer only.
+**Status: a prototype.** A full run can be played, in three places so far. It is steered with the pointer only.
 
 ## What the code looks like
 

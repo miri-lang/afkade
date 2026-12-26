@@ -8,7 +8,7 @@ and the meters (`src/panels.mi` says where), and at last the city below the yard
 the side of its platform.
 
 `dunes.webp` is the sheet of the second map, Glass Dunes: its floor, the huts and mirrors,
-its drones, and the desert below it.
+its drones, and the desert below it. `undercity.webp` is that of the third, The Undercity.
 
 `machine.webp` is the arcade machine around the game, `machine-near.webp` its middle once
 more and sharper, and `coin.webp` the coin. `web/cabinet.js` says where the screen and

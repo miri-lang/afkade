@@ -5,6 +5,8 @@
 // kernel calls them for every pixel, and a test calls them on the CPU.
 
 use system.math
+use local.swarm
+use local.tuning
 
 // Makes the shares of a halo that reaches 15 add up to about 1.
 const HALO = 0.196
@@ -72,3 +74,11 @@ fn from_box(x f32, y f32, wide f32, high f32, corner f32) f32
     let outside_x = max(dx, 0.0)
     let outside_y = max(dy, 0.0)
     sqrt(outside_x * outside_x + outside_y * outside_y) + min(max(dx, dy), 0.0) - corner
+
+/// The light of the rain at a point of the picture: slanted streaks, brightest at the drop.
+fn rain(x f32, y f32, time f32) f32
+    let place = (x + y * 0.3) / RAIN_APART
+    let column = floor(place) as int
+    let fallen = fract(y / RAIN_LENGTH - time * RAIN_SPEED * mix(0.8, 1.2, chance(column, 13)) + chance(column, 14))
+    if abs(fract(place) - 0.5) > 0.05 or fallen < 0.8 or chance(column, 15) < 0.4: return 0.0
+    (fallen - 0.8) / 0.2 * RAIN_LIGHT

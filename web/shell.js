@@ -18,9 +18,9 @@ const OVER = 3;
 const CHOOSING = 4;
 const WAVES = 5;
 const WAVE_SECONDS = 60;
-const SHEETS = ["art.webp", "dunes.webp"];
+const SHEETS = ["art.webp", "dunes.webp", "undercity.webp"];
 // The danger of each map announces itself with a sound.
-const DANGERS = [sound.train, sound.beam];
+const DANGERS = [sound.train, sound.beam, sound.surge];
 const KINDS = 5;
 const CURTAIN_SECONDS = 1.3;
 const LOST_FADE = 1.5;
@@ -59,7 +59,7 @@ const NEWS = [
   ["Trains and Darters", "Leave the track when it lights up. Dodge the pink streak."],
   ["Glass Dunes", "A hot beam hunts you. Drag it through the crowd."],
   ["Insulators and Brutes", "No chain passes an Insulator. Light a Brute twice."],
-  ["The flood", "The last of the five, around a giant Grounder."],
+  ["The Undercity", "Water carries your spark. Leave a canal that glows."],
 ];
 const ENDLESS = ["Endless", "Every wave is faster and hits harder. How far do you get?"];
 const NEWS_SECONDS = 5;

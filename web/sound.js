@@ -174,4 +174,11 @@ export function beam() {
   if (!play("beam", 0.8)) tone(90, 700, 1.6, 0.35, "sawtooth");
 }
 
+/** The surge: a canal hums, then lightning runs through it. */
+export function surge() {
+  if (play("surge", 0.9)) return;
+  tone(60, 130, 1.6, 0.6, "sawtooth");
+  tone(1800, 90, 0.6, 0.6, "square", 1.6);
+}
+
 export const won = () => play("wave-won");
