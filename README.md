@@ -4,6 +4,9 @@
 
 [![CI](https://github.com/miri-lang/afkade/actions/workflows/ci.yml/badge.svg)](https://github.com/miri-lang/afkade/actions/workflows/ci.yml)
 
+[Miri](https://miri-lang.org) is a general-purpose compiled language with GPU
+programming built in.
+
 Afkade is a browser game in the making. Thousands of drones chase you through a
 freight yard at night, around its stacks of containers, and where you fly decides
 how tightly they pack. Stay close to them to build up charge, then press: a spark
@@ -19,17 +22,16 @@ all alike either: Cells burst and carry a chain over gaps, Insulators stop it, a
 Brute has to be lit twice.
 
 Every drone, collision, spark and pixel is computed by
-[Miri](https://miri-lang.org) kernels on state that stays on the GPU. There is
-nothing to install: it runs in a browser with WebGPU.
+[Miri](https://miri-lang.org) code running on the GPU, on state that stays
+there. There is nothing to install: it runs in a browser with WebGPU.
 
 **Status: a prototype.** A full run can be played, in the first painted version of
 the yard. It is steered with the pointer only.
 
 ## What the code looks like
 
-Miri is a statically typed, natively compiled programming language with
-first-class GPU programming. This is how [`src/afkade.mi`](src/afkade.mi) finds
-out which drones are near each other, on every frame:
+This is how [`src/afkade.mi`](src/afkade.mi) finds out which drones are near
+each other, on every frame:
 
 ```miri
 gpu var first = Array<Atomic<i32>, CELLS>()
@@ -53,7 +55,7 @@ exchange keeps every list whole. There is no shader file and no copying between
 processor and GPU to write: the compiler derives both from this source.
 
 The rules are ordinary functions, such as this one in
-[`src/swarm.mi`](src/swarm.mi). The kernel calls it on the GPU, and
+[`src/swarm.mi`](src/swarm.mi). The GPU code calls it on the GPU, and
 [its tests](src/swarm_test.mi) call the same function on the CPU:
 
 ```miri
