@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) Viacheslav Shynkarenko
 
+use system.math
 use system.testing.{assert, assert_eq}
 use local.swarm
 use local.tuning
@@ -66,3 +67,13 @@ fn a_wall_pushes_the_way_down_to_the_other_side()
 fn an_open_way_is_no_detour()
     assert(not is_detour(540, 500.0))
     assert(is_detour(700, 500.0))
+
+@test
+fn directions_go_all_the_way_around()
+    var highest = 0.0
+    var lowest = 7.0
+    for who in 0..200
+        highest = max(highest, any_angle(who, 1))
+        lowest = min(lowest, any_angle(who, 1))
+    assert(lowest >= 0.0 and lowest < 0.2)
+    assert(highest > 6.0 and highest <= 6.29)

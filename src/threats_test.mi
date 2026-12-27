@@ -70,3 +70,8 @@ fn the_player_can_outrun_the_beam()
 fn the_ray_that_warns_is_weaker_than_the_beam()
     assert(beam_light(0.0, false) < beam_light(0.0, true) * 0.5)
     assert_eq(beam_light(BEAM_WIDTH, false), 0.0)
+
+@test
+fn a_danger_shows_itself_only_when_its_warning_begins()
+    assert(not is_announced(TRAIN_EVERY - TRAIN_WARNING - 0.1, TRAIN_EVERY, TRAIN_WARNING))
+    assert(is_announced(TRAIN_EVERY - TRAIN_WARNING + 0.1, TRAIN_EVERY, TRAIN_WARNING))

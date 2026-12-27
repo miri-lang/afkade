@@ -6,7 +6,8 @@
 // Everything here lives on the GPU. The kernels at the top level run once. The
 // ones in `gpu frame` run in order on every display frame:
 //
-//   1. run      one thread: input, player, discharge, threats, choices, score
+//   1. run      one thread for each topic: the hands, the chain, the gun, the dangers, the
+//               charge, the harm, the end of a wave, the choices, the flight, the camera
 //   2. lay      once for each map: its walls, shadows and lamps
 //   3. clear    empty the grid and the picture's drone layers
 //   4. insert   put every living drone into the list of its grid cell, add up the
@@ -131,8 +132,9 @@ const WIDE = 54
 const ZOOM = 55
 const CAMERA_X = 56
 const CAMERA_Y = 57
-// Where this frame's chances start.
+// Where this frame's chances start, and how much further on those of the next frame do.
 const LUCK = 58
+const CHANCES = 8
 // How far the last discharge reached, for its shock ring.
 const REACHED = 59
 // The seconds since the game was opened, without the pauses of slow motion.
@@ -176,7 +178,19 @@ const HOVERED = 82
 const IDLE = 83
 const DEMO = 84
 const FLIGHTS = 85
-const RUN_FIELDS = 86
+// The hands in this frame: where they point, in pixels, 1 for a press that still counts, and
+// how long the frame is before any slow motion.
+const POINTER_X = 86
+const POINTER_Y = 87
+const PRESSED = 88
+const REAL_STEP = 89
+// 1 in the frame in which a wave opens, and in the one in which a discharge fires.
+const OPENING = 90
+const FIRING = 91
+// How many drones are close enough to charge the ship, and how many burn.
+const CROWD = 92
+const ALIGHT = 93
+const RUN_FIELDS = 94
 
 // The values of `PHASE`.
 const WAITING = 0.0
@@ -398,350 +412,388 @@ forall i in 0..1
     run_a[FACING] = 1.0
 
 gpu frame
-    // 1. Run.
+    // 1. Run. One thread for each of these topics. All of them change `run_b` in place, so
+    // the order matters: a topic finds what those above it have decided. What `run_a` holds
+    // is how the last frame ended.
+    forall field in 0..RUN_FIELDS
+        run_b[field] = run_a[field]
+
+    // The hands: whether anybody is at the machine, where they point, and what they press.
     forall i in 0..1
-        let touching = atomic_exchange(tally, TOUCHING, 0 as i32) as f32
-        let near = atomic_exchange(tally, NEAR, 0 as i32) as f32
-        let burning = atomic_exchange(tally, BURNING, 0 as i32)
-        let lit = atomic_exchange(tally, LIT, 0 as i32) as f32
-        let alive = atomic_exchange(tally, ALIVE, 0 as i32) as f32
-        let nearest = atomic_exchange(tally, NEAREST, NOTHING_SIGHTED as i32) as int
-        atomic_exchange(tally, TILED, 0 as i32)
-
-        // TODO: use `frame.index` when it counts on the web.
         let tick = run_a[TICK] + 1.0
-        let luck = settings[SEED] as int + tick as int * 8
-        let calm = settings[CALM] == 1
         let real_step = min(frame.dt, LONGEST_STEP)
-        var pressed = run_a[HELD] < 0.5 and (frame.mouse_down or frame.clicked)
-        var pointer_x = frame.mouse_x * SCREEN_WIDTH as f32
-        var pointer_y = frame.mouse_y * SCREEN_HEIGHT as f32
-        var phase = run_a[PHASE]
-        var wave = run_a[WAVE]
-        var levels = run_a[LEVELS] as int
-        var starting = 0.0
-        let under = ship_under(pointer_x / PIXELS_PER_POINT, pointer_y / PIXELS_PER_POINT)
-        var ship = run_a[SHIP]
-        var hurt = max(0.0, run_a[HURT] - real_step * HURT_FADE)
-        var opening = false
+        let calm = settings[CALM] == 1
+        let presses = run_a[HELD] < 0.5 and (frame.mouse_down or frame.clicked)
 
-        // Somebody who comes to the machine, or a pointer that has rested too long.
+        // Somebody who comes to the machine wakes it. A pointer that rests too long, or a step
+        // back from it, leaves it alone.
         let arrives = frame.hovering and run_a[HOVERED] < 0.5
-        let moves = arrives or pressed or frame.move_x != 0.0 or frame.move_y != 0.0
-        let resting = phase == WAITING or phase == OVER and run_a[COUNT] == 0.0
+        let moves = arrives or presses or frame.move_x != 0.0 or frame.move_y != 0.0
+        let resting = run_a[PHASE] == WAITING or run_a[PHASE] == OVER and run_a[COUNT] == 0.0
         let idle = 0.0 if moves or not resting else run_a[IDLE] + real_step
-        let was_awake = run_a[AWAKE] > 0.5
         let left = not frame.hovering and frame.mouse_x < STEPPED_BACK
+        let was_awake = is_set(run_a[AWAKE])
         let awake = not left and (moves or was_awake and idle < IDLE_SECONDS)
-        let demo = not awake and not calm
-        var flights = run_a[FLIGHTS]
-        let takes_off = demo and (run_a[DEMO] < 0.5 or phase == CHOOSING)
-        if demo
-            pointer_x = demo_x(run_a[CLOCK])
-            pointer_y = demo_y(run_a[CLOCK])
-            pressed = run_a[CHARGE] >= 1.0
-        let afresh = takes_off or awake != was_awake
-        if afresh
-            // The title and each flight begin afresh, and this press does nothing else.
-            phase = WAITING
-            wave = 0.0
-            starting = 1.0
-            pressed = false
-        if takes_off
-            opening = true
-            wave = (demo_wave(flights as int) - 1) as f32
-            levels = demo_levels()
-            flights += 1.0
 
-        // A chain that reaches a new tier shakes the picture, and a long one slows
-        // the world for a moment. It counts once its last drone has burned out.
-        var chain = run_a[CHAIN] + lit
-        if afresh: chain = 0.0
-        var longest = run_a[LONGEST]
-        var score = run_a[SCORE]
-        var finale_lit = run_a[FINALE_LIT]
-        var biggest = run_a[BIGGEST]
+        // Alone it flies by itself, unless the player asked for less motion.
+        let demo = not awake and not calm
+        let takes_off = demo and (not is_set(run_a[DEMO]) or run_a[PHASE] == CHOOSING)
+        let afresh = takes_off or awake != was_awake
+
+        run_b[TICK] = tick
+        run_b[LUCK] = (settings[SEED] as int + tick as int * CHANCES) as f32
+        run_b[REAL_STEP] = real_step
+        run_b[STILL] = flag(calm)
+        run_b[HELD] = flag(frame.mouse_down)
+        run_b[HOVERED] = flag(frame.hovering)
+        run_b[IDLE] = idle
+        run_b[AWAKE] = flag(awake)
+        run_b[DEMO] = flag(demo)
+        run_b[POINTER_X] = demo_x(run_a[CLOCK]) if demo else frame.mouse_x * SCREEN_WIDTH as f32
+        run_b[POINTER_Y] = demo_y(run_a[CLOCK]) if demo else frame.mouse_y * SCREEN_HEIGHT as f32
+        // The press that wakes the machine does nothing else.
+        run_b[PRESSED] = flag((run_a[CHARGE] >= 1.0 if demo else presses) and not afresh)
+        run_b[STARTING] = flag(afresh)
+        run_b[OPENING] = flag(takes_off)
+        if demo: run_b[PLATES] = ARMOUR
+        if afresh
+            run_b[PHASE] = WAITING
+            run_b[WAVE] = 0.0
+            run_b[GROUNDER] = 0.0
+        if takes_off
+            run_b[WAVE] = (demo_wave(run_a[FLIGHTS] as int) - 1) as f32
+            run_b[LEVELS] = demo_levels() as f32
+            run_b[FLIGHTS] = run_a[FLIGHTS] + 1.0
+
+    // The chain, and the time, which a long chain slows for a moment. It counts once its last
+    // drone has burned out.
+    forall i in 0..1
+        let lit = atomic_exchange(tally, LIT, 0 as i32) as f32
+        let burning = atomic_exchange(tally, BURNING, 0 as i32) as f32
+        let calm = is_set(run_b[STILL])
+        let real_step = run_b[REAL_STEP]
+        var chain = 0.0 if is_set(run_b[STARTING]) else run_a[CHAIN] + lit
+
+        // A new tier shakes the picture.
         var slow = max(0.0, run_a[SLOW] - real_step)
         var shake = eased(run_a[SHAKE], 0.0, SHAKE_GRIP, real_step)
         let tier = chain_tier(chain)
         if tier > chain_tier(run_a[CHAIN]) and not calm
             if tier >= SLOW_FROM_TIER: slow = SLOW_SECONDS
             shake = tier as f32 * SHAKE_PER_TIER
-        // TODO: make this one conditional when it can be an `f32`.
-        var time_rate f32 = 1.0
-        if slow > 0.0: time_rate = SLOW_MOTION
+        let time_rate f32 = SLOW_MOTION if slow > 0.0 else 1.0
         let step = real_step * time_rate
-        if chain > 0.0 and burning == 0
-            score += chain_points(chain) * (2.0 if phase == FINALE else 1.0)
-            longest = max(longest, chain)
-            if phase == FINALE: finale_lit += chain
-            biggest = max(biggest, finale_lit)
+
+        if chain > 0.0 and burning == 0.0
+            let finale = run_b[PHASE] == FINALE
+            if finale: run_b[FINALE_LIT] = run_a[FINALE_LIT] + chain
+            run_b[SCORE] = run_a[SCORE] + chain_points(chain) * (2.0 if finale else 1.0)
+            run_b[LONGEST] = max(run_a[LONGEST], chain)
+            run_b[BIGGEST] = max(run_a[BIGGEST], run_b[FINALE_LIT])
             chain = 0.0
 
         // Leap: a chain that lit nothing for a moment, but still burns, jumps.
         var quiet = 0.0 if lit > 0.0 else run_a[QUIET] + step
-        var leaps = level(levels, LEAP) as f32 if chain == 0.0 else run_a[LEAPS]
-        var leaping = 0.0
-        if chain > 0.0 and quiet > LEAP_PAUSE and leaps > 0.0
-            leaping = 1.0
+        var leaps = level(run_b[LEVELS] as int, LEAP) as f32 if chain == 0.0 else run_a[LEAPS]
+        let leaping = chain > 0.0 and quiet > LEAP_PAUSE and leaps > 0.0
+        if leaping
             leaps -= 1.0
             quiet = 0.0
 
-        var clock = run_a[CLOCK] + step
-        var plates = run_a[PLATES]
-        if demo: plates = ARMOUR
-        var safe = max(0.0, run_a[SAFE] - step)
-        var ramming = run_a[RAMMING]
-        var charge = run_a[CHARGE]
-        var picks = run_a[PICKS]
-        var coins = run_a[COINS]
-        var count = run_a[COUNT]
-        var draw = run_a[DRAW]
-        var pull = max(0.0, run_a[PULL] - step)
-        var firing = run_a[PULL] > 0.0 and pull == 0.0
-        let undertow = level(levels, UNDERTOW)
-        let place = map_of(wave as int)
+        run_b[STEP] = step
+        run_b[TIME] = run_a[TIME] + step
+        run_b[CLOCK] = run_a[CLOCK] + step
+        run_b[SLOW] = slow
+        run_b[SHAKE] = shake
+        run_b[ALIGHT] = burning
+        run_b[CHAIN] = chain
+        run_b[QUIET] = quiet
+        run_b[LEAPS] = leaps
+        run_b[LEAPING] = flag(leaping)
 
-        // The Grounder walks after the player. The gun breaks it.
-        let ring = grounder_ring(wave as int)
-        let body = grounder_body(wave as int)
-        var grounder = run_a[GROUNDER]
-        if afresh: grounder = 0.0
-        var grounder_x = run_a[GROUNDER_X]
-        var grounder_y = run_a[GROUNDER_Y]
-        var burst = 0.0
-        let grounder_distance = apart(run_a[PLAYER_X], run_a[PLAYER_Y], grounder_x, grounder_y)
+    // The gun fires by itself: at the Grounder, or else at the nearest drone.
+    forall i in 0..1
+        let nearest = atomic_exchange(tally, NEAREST, NOTHING_SIGHTED as i32) as int
+        let target = sighted(nearest) % DRONES
+        let wave = run_b[WAVE] as int
+        let gun = run_a[GUN] + run_b[STEP]
+        let ready = run_b[PHASE] == FLYING and gun > GUN_SECONDS
+        let to_grounder = apart(run_b[PLAYER_X], run_b[PLAYER_Y], run_b[GROUNDER_X], run_b[GROUNDER_Y])
+        let reaches_grounder = run_b[GROUNDER] > 0.0 and to_grounder - grounder_body(wave) < GUN_RANGE
+        run_b[GUN] = gun
+        run_b[TARGET] = NOBODY as f32
+        run_b[BURST] = 0.0
+        if ready and reaches_grounder
+            run_b[GUN] = 0.0
+            run_b[GROUNDER] -= 1.0
+            run_b[SHOT_X] = run_b[GROUNDER_X]
+            run_b[SHOT_Y] = run_b[GROUNDER_Y]
+            if run_b[GROUNDER] <= 0.0
+                run_b[BURST] = grounder_ring(wave)
+                if not is_set(run_b[STILL]): run_b[SHAKE] = HIT_SHAKE
+        else if ready and nearest != NOTHING_SIGHTED
+            run_b[GUN] = 0.0
+            run_b[TARGET] = target as f32
+            run_b[SHOT_X] = drone_a[target * DRONE_FIELDS + X]
+            run_b[SHOT_Y] = drone_a[target * DRONE_FIELDS + Y]
 
-        // The gun.
-        var gun = run_a[GUN] + step
-        var target = NOBODY
-        var shot_x = run_a[SHOT_X]
-        var shot_y = run_a[SHOT_Y]
-        let sighted_at = sighted(nearest) % DRONES * DRONE_FIELDS
-        if phase == FLYING and gun > GUN_SECONDS
-            if grounder > 0.0 and grounder_distance - body < GUN_RANGE
-                gun = 0.0
-                grounder -= 1.0
-                shot_x = grounder_x
-                shot_y = grounder_y
-                if grounder <= 0.0
-                    burst = ring
-                    if not calm: shake = HIT_SHAKE
-            else if nearest != NOTHING_SIGHTED
-                gun = 0.0
-                target = sighted(nearest)
-                shot_x = drone_a[sighted_at + X]
-                shot_y = drone_a[sighted_at + Y]
+    // The Darters. Until the warning begins, the next column is aimed at the player.
+    forall i in 0..1
+        run_b[DARTING] = 0.0
+        if run_b[PHASE] == FLYING and run_b[WAVE] >= DARTERS_FROM as f32
+            run_b[DART] += run_b[STEP]
+            if run_b[DART] > DART_EVERY
+                run_b[DART] = head_start(run_b[WAVE] as int)
+                run_b[DARTING] = 1.0
+            else if not is_announced(run_b[DART], DART_EVERY, DART_WARNING)
+                run_b[DART_X] = run_b[PLAYER_X]
+                run_b[DART_Y] = run_b[PLAYER_Y]
+                run_b[DART_ANGLE] = any_angle(1, run_b[LUCK] as int)
 
-        // The columns of Darters, the train, the hot beam and the surge keep their own clocks.
-        var dart = run_a[DART]
-        var darting = 0.0
-        var dart_x = run_a[DART_X]
-        var dart_y = run_a[DART_Y]
-        var dart_angle = run_a[DART_ANGLE]
-        var train = run_a[TRAIN]
-        var track = run_a[TRACK]
-        if phase == FLYING and wave >= DARTERS_FROM as f32
-            dart += step
-            if dart > DART_EVERY
-                dart = head_start(wave as int)
-                darting = 1.0
-            else if dart < DART_EVERY - DART_WARNING
-                dart_x = run_a[PLAYER_X]
-                dart_y = run_a[PLAYER_Y]
-                dart_angle = chance(1, luck) * 2.0 * PI as f32
-        if phase == FLYING and place == YARD and wave >= TRAINS_FROM as f32
-            train += step
-            if train_front(train) > ARENA_WIDTH + TRAIN_LENGTH: train = head_start(wave as int)
-            if train < TRAIN_EVERY - TRAIN_WARNING
-                track = nearest_rail(run_a[PLAYER_Y])
-        var sweep = run_a[SWEEP]
-        var hot_x = run_a[HOT_X]
-        var hot_y = run_a[HOT_Y]
-        var hot_vx = run_a[HOT_VX]
-        var hot_vy = run_a[HOT_VY]
-        if phase == FLYING and place == DUNES
-            sweep += step
-            if sweep > SWEEP_EVERY + SWEEP_SECONDS: sweep = head_start(wave as int)
-            if sweep < SWEEP_EVERY - SWEEP_WARNING
-                let angle = chance(6, luck) * 2.0 * PI as f32
-                hot_x = clamp(run_a[PLAYER_X] + cos(angle) * SWEEP_DISTANCE, 0.0, ARENA_WIDTH)
-                hot_y = clamp(run_a[PLAYER_Y] + sin(angle) * SWEEP_DISTANCE, 0.0, ARENA_HEIGHT)
-                hot_vx = 0.0
-                hot_vy = 0.0
-            else if sweep > SWEEP_EVERY
-                let away = max(apart(hot_x, hot_y, run_a[PLAYER_X], run_a[PLAYER_Y]), 0.01)
-                hot_vx = eased(hot_vx, (run_a[PLAYER_X] - hot_x) / away * SWEEP_SPEED, SWEEP_GRIP, step)
-                hot_vy = eased(hot_vy, (run_a[PLAYER_Y] - hot_y) / away * SWEEP_SPEED, SWEEP_GRIP, step)
-                hot_x += hot_vx * step
-                hot_y += hot_vy * step
-        var hot = sweep_reach(sweep)
-        var surge = run_a[SURGE]
-        var canal = run_a[CANAL]
-        if phase == FLYING and place == UNDERCITY
-            surge += step
-            if surge > SURGE_EVERY + SURGE_SECONDS: surge = head_start(wave as int)
-            if surge < SURGE_EVERY - SURGE_WARNING: canal = nearest_canal(run_a[PLAYER_X], run_a[PLAYER_Y]) as f32
-        let live = surge > SURGE_EVERY
+    // The danger of the map. Until its warning begins it chooses its place by the player.
+    forall i in 0..1
+        let wave = run_b[WAVE] as int
+        let map = map_of(wave)
+        let step = run_b[STEP]
+        let player_x = run_b[PLAYER_X]
+        let player_y = run_b[PLAYER_Y]
+        let flying = run_b[PHASE] == FLYING
+        if flying and map == YARD and wave >= TRAINS_FROM
+            // The train takes the nearest rail.
+            run_b[TRAIN] += step
+            if train_front(run_b[TRAIN]) > ARENA_WIDTH + TRAIN_LENGTH: run_b[TRAIN] = head_start(wave)
+            if not is_announced(run_b[TRAIN], TRAIN_EVERY, TRAIN_WARNING)
+                run_b[TRACK] = nearest_rail(player_y)
+        else if flying and map == DUNES
+            // The hot beam starts some way from the player, and then hunts.
+            run_b[SWEEP] += step
+            if run_b[SWEEP] > SWEEP_EVERY + SWEEP_SECONDS: run_b[SWEEP] = head_start(wave)
+            if not is_announced(run_b[SWEEP], SWEEP_EVERY, SWEEP_WARNING)
+                let angle = any_angle(6, run_b[LUCK] as int)
+                run_b[HOT_X] = clamp(player_x + cos(angle) * SWEEP_DISTANCE, 0.0, ARENA_WIDTH)
+                run_b[HOT_Y] = clamp(player_y + sin(angle) * SWEEP_DISTANCE, 0.0, ARENA_HEIGHT)
+                run_b[HOT_VX] = 0.0
+                run_b[HOT_VY] = 0.0
+            else if run_b[SWEEP] > SWEEP_EVERY
+                let away = max(apart(run_b[HOT_X], run_b[HOT_Y], player_x, player_y), 0.01)
+                let aim_x = (player_x - run_b[HOT_X]) / away * SWEEP_SPEED
+                let aim_y = (player_y - run_b[HOT_Y]) / away * SWEEP_SPEED
+                run_b[HOT_VX] = eased(run_b[HOT_VX], aim_x, SWEEP_GRIP, step)
+                run_b[HOT_VY] = eased(run_b[HOT_VY], aim_y, SWEEP_GRIP, step)
+                run_b[HOT_X] += run_b[HOT_VX] * step
+                run_b[HOT_Y] += run_b[HOT_VY] * step
+        else if flying and map == UNDERCITY
+            // The surge takes the nearest canal.
+            run_b[SURGE] += step
+            if run_b[SURGE] > SURGE_EVERY + SURGE_SECONDS: run_b[SURGE] = head_start(wave)
+            if not is_announced(run_b[SURGE], SURGE_EVERY, SURGE_WARNING)
+                run_b[CANAL] = nearest_canal(player_x, player_y) as f32
+        run_b[HOT] = sweep_reach(run_b[SWEEP])
+        run_b[LIVE] = flag(run_b[SURGE] > SURGE_EVERY)
 
-        if phase == FLYING
-            charge = charged(charge, near, step)
-            if pressed and charge >= LEAST_CHARGE and pull == 0.0
-                if undertow > 0
-                    pull = UNDERTOW_SECONDS
-                    safe = max(safe, UNDERTOW_SECONDS * 1.5)
+    // The charge, and the press that spends it. With Undertow the crowd is pulled in first.
+    forall i in 0..1
+        let near = atomic_exchange(tally, NEAR, 0 as i32) as f32
+        let pull = max(0.0, run_a[PULL] - run_b[STEP])
+        run_b[CROWD] = near
+        run_b[PULL] = pull
+        run_b[FIRING] = flag(run_a[PULL] > 0.0 and pull == 0.0)
+        run_b[SAFE] = max(0.0, run_a[SAFE] - run_b[STEP])
+        if run_b[PHASE] == FLYING
+            run_b[CHARGE] = charged(run_a[CHARGE], near, run_b[STEP])
+            if is_set(run_b[PRESSED]) and run_b[CHARGE] >= LEAST_CHARGE and pull == 0.0
+                if level(run_b[LEVELS] as int, UNDERTOW) > 0
+                    run_b[PULL] = UNDERTOW_SECONDS
+                    run_b[SAFE] = max(run_b[SAFE], UNDERTOW_SECONDS * 1.5)
                 else
-                    firing = true
+                    run_b[FIRING] = 1.0
 
-            // Harm wears down the ram first, then the armour.
-            var harm = touching * drone_harm(wave as int)
-            let on_track = under_train(run_a[PLAYER_X], run_a[PLAYER_Y], train, track)
-            let on_grounder = grounder > 0.0 and grounder_distance < body + PLAYER_RADIUS
-            let on_beam = hot > 0.0 and apart(run_a[PLAYER_X], run_a[PLAYER_Y], hot_x, hot_y) < hot + PLAYER_RADIUS
-            let in_surge = live and canal_gap(canal as int, run_a[PLAYER_X], run_a[PLAYER_Y]) < 0.0
-            if safe <= 0.0 and (on_track or on_grounder or on_beam or in_surge): harm = 1.0
-            if demo: harm = 0.0
-            let left = worn(plates, worn(harm, ramming))
-            ramming = worn(ramming, harm)
-            if harm > 0.0: hurt = max(hurt, SCRATCH)
-            if ceil(left) < ceil(plates)
+    // The harm. It wears down the ram first, then the armour. The dangers take a whole plate
+    // at once, and a lost plate keeps the ship safe for a moment.
+    forall i in 0..1
+        let touching = atomic_exchange(tally, TOUCHING, 0 as i32) as f32
+        let x = run_b[PLAYER_X]
+        let y = run_b[PLAYER_Y]
+        let wave = run_b[WAVE] as int
+        let to_grounder = apart(x, y, run_b[GROUNDER_X], run_b[GROUNDER_Y])
+        let to_beam = apart(x, y, run_b[HOT_X], run_b[HOT_Y])
+        let on_grounder = run_b[GROUNDER] > 0.0 and to_grounder < grounder_body(wave) + PLAYER_RADIUS
+        let on_beam = run_b[HOT] > 0.0 and to_beam < run_b[HOT] + PLAYER_RADIUS
+        let in_surge = is_set(run_b[LIVE]) and canal_gap(run_b[CANAL] as int, x, y) < 0.0
+        let on_track = under_train(x, y, run_b[TRAIN], run_b[TRACK])
+        run_b[HURT] = max(0.0, run_a[HURT] - run_b[REAL_STEP] * HURT_FADE)
+        if run_b[PHASE] == FLYING and not is_set(run_b[DEMO])
+            var harm = touching * drone_harm(wave)
+            if run_b[SAFE] <= 0.0 and (on_track or on_grounder or on_beam or in_surge): harm = 1.0
+            let plates = worn(run_b[PLATES], worn(harm, run_b[RAMMING]))
+            let breaks = ceil(plates) < ceil(run_b[PLATES])
+            run_b[RAMMING] = worn(run_b[RAMMING], harm)
+            run_b[PLATES] = plates
+            if harm > 0.0: run_b[HURT] = max(run_b[HURT], SCRATCH)
+            if breaks
+                run_b[SAFE] = SAFE_SECONDS
+                run_b[HURT] = 1.0
+            if breaks and on_beam
                 // A hit uses the beam up.
-                if on_beam
-                    sweep = SWEEP_EVERY + SWEEP_SECONDS
-                    hot = 0.0
-                safe = SAFE_SECONDS
-                hurt = 1.0
-                if not calm
-                    shake = HIT_SHAKE
-                    slow = max(slow, PLATE_SLOW)
-            plates = left
+                run_b[SWEEP] = SWEEP_EVERY + SWEEP_SECONDS
+                run_b[HOT] = 0.0
+            if breaks and not is_set(run_b[STILL])
+                run_b[SHAKE] = HIT_SHAKE
+                run_b[SLOW] = max(run_b[SLOW], PLATE_SLOW)
 
-            if plates <= 0.0
-                if not calm: slow = END_SLOW
-                phase = OVER
-                clock = 0.0
-                if can_continue(wave as int, coins as int): count = CONTINUE_SECONDS
-            else if clock >= WAVE_SECONDS or demo and clock >= DEMO_SECONDS
-                phase = FINALE
-                clock = 0.0
-                finale_lit = 0.0
-                if undertow > 0
-                    pull = UNDERTOW_SECONDS
-                    firing = false
-                else
-                    firing = true
-        else if phase == FINALE
-            if clock > FINALE_SECONDS and burning == 0 and chain == 0.0
-                phase = CHOOSING
-                clock = 0.0
-                picks = upgrades_won(finale_lit) as f32
-                draw = tick
-                // With too little left to choose from, the ship is mended instead.
-                if not can_offer(levels)
-                    plates = most_plates(level(levels, PLATING))
-                    opening = true
-        else if phase == CHOOSING
-            let card = card_under(pointer_x / PIXELS_PER_POINT, pointer_y / PIXELS_PER_POINT)
+    // The end of a flight and of a finale.
+    forall i in 0..1
+        let demo = is_set(run_b[DEMO])
+        let levels = run_b[LEVELS] as int
+        let clock = run_b[CLOCK]
+        if run_b[PHASE] == FLYING and run_b[PLATES] <= 0.0
+            run_b[PHASE] = OVER
+            run_b[CLOCK] = 0.0
+            if can_continue(run_b[WAVE] as int, run_b[COINS] as int): run_b[COUNT] = CONTINUE_SECONDS
+            if not is_set(run_b[STILL]): run_b[SLOW] = END_SLOW
+        else if run_b[PHASE] == FLYING and (clock >= WAVE_SECONDS or demo and clock >= DEMO_SECONDS)
+            // The finale is a discharge of its own.
+            let undertow = level(levels, UNDERTOW) > 0
+            run_b[PHASE] = FINALE
+            run_b[CLOCK] = 0.0
+            run_b[FINALE_LIT] = 0.0
+            run_b[FIRING] = flag(not undertow)
+            if undertow: run_b[PULL] = UNDERTOW_SECONDS
+        else if run_b[PHASE] == FINALE and clock > FINALE_SECONDS and run_b[ALIGHT] == 0.0 and run_b[CHAIN] == 0.0
+            run_b[PHASE] = CHOOSING
+            run_b[CLOCK] = 0.0
+            run_b[PICKS] = upgrades_won(run_b[FINALE_LIT]) as f32
+            run_b[DRAW] = run_b[TICK]
+            // With too little left to choose from, the ship is mended instead.
+            if not can_offer(levels)
+                run_b[PLATES] = most_plates(level(levels, PLATING))
+                run_b[OPENING] = 1.0
+
+    // What a press chooses between two flights: an upgrade, another coin or the end of a lost
+    // run, or a new run.
+    forall i in 0..1
+        let pointer_x = run_b[POINTER_X] / PIXELS_PER_POINT
+        let pointer_y = run_b[POINTER_Y] / PIXELS_PER_POINT
+        let pressed = is_set(run_b[PRESSED])
+        let clock = run_b[CLOCK]
+        if run_b[PHASE] == CHOOSING
+            let levels = run_b[LEVELS] as int
+            let card = card_under(pointer_x, pointer_y)
             if pressed and card != NO_CARD and clock > CHOICE_SECONDS
-                let upgrade = offered(levels, card, draw as int)
-                levels = raised(levels, upgrade)
-                if upgrade == PLATING: plates += 1.0
-                picks -= 1.0
-                draw = tick
-                clock = 0.0
-                if picks < 0.5 or not can_offer(levels): opening = true
-        else if phase == OVER and count > 0.0
-            // Another coin buys the same wave again, with the upgrades the ship has.
-            if chain == 0.0 and clock > CURTAIN_SECONDS: count = max(0.0, count - real_step)
-            if pressed and chain == 0.0 and clock > RETRY_SECONDS
-                if is_quit(pointer_x / PIXELS_PER_POINT, pointer_y / PIXELS_PER_POINT)
-                    if count < CONTINUE_SECONDS - QUIT_SECONDS: count = 0.0
+                let upgrade = offered(levels, card, run_b[DRAW] as int)
+                let more = raised(levels, upgrade)
+                run_b[LEVELS] = more as f32
+                run_b[PICKS] -= 1.0
+                run_b[DRAW] = run_b[TICK]
+                run_b[CLOCK] = 0.0
+                if upgrade == PLATING: run_b[PLATES] += 1.0
+                if run_b[PICKS] < 0.5 or not can_offer(more): run_b[OPENING] = 1.0
+        else if run_b[PHASE] == OVER and run_b[COUNT] > 0.0
+            let settled = run_b[CHAIN] == 0.0
+            if settled and clock > CURTAIN_SECONDS
+                run_b[COUNT] = max(0.0, run_b[COUNT] - run_b[REAL_STEP])
+            if pressed and settled and clock > RETRY_SECONDS
+                if is_quit(pointer_x, pointer_y)
+                    if run_b[COUNT] < CONTINUE_SECONDS - QUIT_SECONDS: run_b[COUNT] = 0.0
                 else
-                    starting = 1.0
-                    opening = true
-                    wave -= 1.0
-                    coins += 1.0
-                    count = 0.0
-                    plates = most_plates(level(levels, PLATING))
+                    // The coin buys the same wave again, with the upgrades the ship has.
+                    run_b[STARTING] = 1.0
+                    run_b[OPENING] = 1.0
+                    run_b[WAVE] -= 1.0
+                    run_b[COINS] += 1.0
+                    run_b[COUNT] = 0.0
+                    run_b[PLATES] = most_plates(level(run_b[LEVELS] as int, PLATING))
             // The results stay for a moment, even when somebody presses just now.
-            if count == 0.0: clock = CURTAIN_SECONDS
-        else if pressed and (phase == WAITING or clock > RETRY_SECONDS)
-            starting = 1.0
-            opening = true
-            wave = 0.0
+            if run_b[COUNT] == 0.0: run_b[CLOCK] = CURTAIN_SECONDS
+        else if pressed and (run_b[PHASE] == WAITING or run_b[PHASE] == OVER and clock > RETRY_SECONDS)
             // A press that starts a run also picks the ship under the pointer.
-            if under != NO_SHIP: ship = under as f32
-            levels = raised(0, ship_upgrade(ship as int))
-            plates = ARMOUR
-            chain = 0.0
-            longest = 0.0
-            score = 0.0
-            biggest = 0.0
-            coins = 1.0
+            let ship = ship_under(pointer_x, pointer_y)
+            if ship != NO_SHIP: run_b[SHIP] = ship as f32
+            run_b[STARTING] = 1.0
+            run_b[OPENING] = 1.0
+            run_b[WAVE] = 0.0
+            run_b[LEVELS] = raised(0, ship_upgrade(run_b[SHIP] as int)) as f32
+            run_b[PLATES] = ARMOUR
+            run_b[COINS] = 1.0
+            run_b[CHAIN] = 0.0
+            run_b[LONGEST] = 0.0
+            run_b[SCORE] = 0.0
+            run_b[BIGGEST] = 0.0
 
-        if opening
-            phase = FLYING
-            wave += 1.0
-            clock = 0.0
-            plates = min(most_plates(level(levels, PLATING)), ceil(plates) + 1.0)
-            safe = SAFE_SECONDS
-            charge = 0.0
-            ramming = 0.0
-            grounder = 0.0
-            dart = 0.0
-        // On another map the swarm is new and the player starts in the middle, as in a new run.
-        let map = map_of(wave as int)
-        let laying = tick == 1.0 or map != run_a[MAP] as int
-        if laying and phase == FLYING
-            starting = 1.0
+    // A wave opens. Its dangers begin anew, and on another map the swarm does too, with the
+    // player in the middle, as in a new run.
+    forall i in 0..1
+        let whole = most_plates(level(run_b[LEVELS] as int, PLATING))
+        if is_set(run_b[OPENING])
+            run_b[PHASE] = FLYING
+            run_b[WAVE] += 1.0
+            run_b[CLOCK] = 0.0
+            run_b[PLATES] = min(whole, ceil(run_b[PLATES]) + 1.0)
+            run_b[SAFE] = SAFE_SECONDS
+            run_b[CHARGE] = 0.0
+            run_b[RAMMING] = 0.0
+            run_b[GROUNDER] = 0.0
+            run_b[DART] = 0.0
+        if is_set(run_b[OPENING]) or run_b[PHASE] != FLYING
+            run_b[TRAIN] = 0.0
+            run_b[SWEEP] = 0.0
+            run_b[HOT] = 0.0
+            run_b[SURGE] = 0.0
+            run_b[LIVE] = 0.0
+        let map = map_of(run_b[WAVE] as int) as f32
+        let laying = run_b[TICK] == 1.0 or map != run_a[MAP]
+        run_b[MAP] = map
+        run_b[LAYING] = flag(laying)
+        if laying and run_b[PHASE] == FLYING
+            run_b[STARTING] = 1.0
             // Each new place in the first waves begins with whole armour.
-            if wave <= WAVES as f32: plates = most_plates(level(levels, PLATING))
+            if run_b[WAVE] <= WAVES as f32: run_b[PLATES] = whole
 
-        let offering = phase == WAITING and awake or phase == OVER and count == 0.0 and chain == 0.0 and clock > CURTAIN_SECONDS
-        var ship_pointed = ship
-        if offering and under != NO_SHIP: ship_pointed = under as f32
+    // A discharge: the player's spark, the mine left by the one before, and a tracer ahead of
+    // the player.
+    forall i in 0..1
+        let levels = run_b[LEVELS] as int
+        let x = run_b[PLAYER_X]
+        let y = run_b[PLAYER_Y]
+        let pace = max(apart(0.0, 0.0, run_b[PLAYER_VX], run_b[PLAYER_VY]), 0.01)
+        run_b[FIRED] = run_a[FIRED] + run_b[STEP]
+        run_b[SPARK] = 0.0
+        run_b[BLAST] = 0.0
+        if is_set(run_b[FIRING])
+            let spark f32 = FINALE_REACH if run_b[PHASE] == FINALE else run_b[CHARGE] * SPARK_REACH
+            let tracer = tracer_length(level(levels, TRACER))
+            run_b[FIRED] = 0.0
+            run_b[SPARK] = spark
+            run_b[REACHED] = spark
+            run_b[CHARGE] = 0.0
+            run_b[BEAM_X] = x + run_b[PLAYER_VX] / pace * tracer
+            run_b[BEAM_Y] = y + run_b[PLAYER_VY] / pace * tracer
+            run_b[BLAST] = run_b[MINED]
+            run_b[BLAST_X] = run_b[MINE_X]
+            run_b[BLAST_Y] = run_b[MINE_Y]
+            run_b[MINED] = mine_reach(level(levels, MINE), spark)
+            run_b[MINE_X] = x
+            run_b[MINE_Y] = y
+        // No mine outlasts its wave.
+        if is_set(run_b[OPENING]): run_b[MINED] = 0.0
 
-        // A discharge: the player's spark, the mine left by the one before, and a
-        // tracer ahead of the player.
-        var fired = run_a[FIRED] + step
-        var spark = 0.0
-        var blast = 0.0
-        var beam_x = run_a[BEAM_X]
-        var beam_y = run_a[BEAM_Y]
-        var blast_x = run_a[BLAST_X]
-        var blast_y = run_a[BLAST_Y]
-        var mined = run_a[MINED]
-        var mine_x = run_a[MINE_X]
-        var mine_y = run_a[MINE_Y]
-        let pace = max(apart(0.0, 0.0, run_a[PLAYER_VX], run_a[PLAYER_VY]), 0.01)
-        if firing
-            fired = 0.0
-            spark = charge * SPARK_REACH
-            if phase == FINALE: spark = FINALE_REACH
-            charge = 0.0
-            beam_x = run_a[PLAYER_X] + run_a[PLAYER_VX] / pace * tracer_length(level(levels, TRACER))
-            beam_y = run_a[PLAYER_Y] + run_a[PLAYER_VY] / pace * tracer_length(level(levels, TRACER))
-            blast = mined
-            blast_x = mine_x
-            blast_y = mine_y
-            mined = mine_reach(level(levels, MINE), spark)
-            mine_x = run_a[PLAYER_X]
-            mine_y = run_a[PLAYER_Y]
-        if opening: mined = 0.0
-
-        // Ram: speed builds it up, harm wears it down.
+        // Ram: speed builds it up.
         let strength = ram_strength(level(levels, RAM))
-        if phase == FLYING and pace > PLAYER_SPEED * RAM_PACE
-            ramming = min(strength, ramming + strength * step / RAM_SECONDS)
+        if run_b[PHASE] == FLYING and pace > PLAYER_SPEED * RAM_PACE
+            run_b[RAMMING] = min(strength, run_b[RAMMING] + strength * run_b[STEP] / RAM_SECONDS)
 
-        // The player flies from where the camera shows it toward the pointer.
+    // The flight: from where the last picture showed the ship toward the pointer, and around
+    // the stacks.
+    forall i in 0..1
+        let step = run_b[STEP]
+        let map = run_b[MAP] as int
         var aim_x = 0.0
         var aim_y = 0.0
-        if phase == FLYING and (frame.hovering or demo)
-            let player_across = across(run_a[PLAYER_X], run_a[PLAYER_Y])
-            let player_down = down(run_a[PLAYER_X], run_a[PLAYER_Y]) - PLAYER_HOVER * LIFT
-            let right = in_arena(pointer_x, run_a[CAMERA_X], run_a[ZOOM], SCREEN_WIDTH) - player_across
-            let below = in_arena(pointer_y, run_a[CAMERA_Y], run_a[ZOOM], SCREEN_HEIGHT) - player_down
+        if run_b[PHASE] == FLYING and (frame.hovering or is_set(run_b[DEMO]))
+            let ship_across = across(run_b[PLAYER_X], run_b[PLAYER_Y])
+            let ship_down = down(run_b[PLAYER_X], run_b[PLAYER_Y]) - PLAYER_HOVER * LIFT
+            let right = in_arena(run_b[POINTER_X], run_a[CAMERA_X], run_a[ZOOM], SCREEN_WIDTH) - ship_across
+            let below = in_arena(run_b[POINTER_Y], run_a[CAMERA_Y], run_a[ZOOM], SCREEN_HEIGHT) - ship_down
             let dx = floor_x(right, below)
             let dy = floor_y(right, below)
             let distance = sqrt(dx * dx + dy * dy)
@@ -751,167 +803,113 @@ gpu frame
         let vy = eased(run_a[PLAYER_VY], aim_y, PLAYER_GRIP, step)
         var x = clamp(run_a[PLAYER_X] + vx * step, PLAYER_RADIUS, ARENA_WIDTH - PLAYER_RADIUS)
         var y = clamp(run_a[PLAYER_Y] + vy * step, PLAYER_RADIUS, ARENA_HEIGHT - PLAYER_RADIUS)
-        if starting > 0.5
+        if is_set(run_b[STARTING])
             x = ARENA_WIDTH * 0.5
             y = ARENA_HEIGHT * 0.5
-
-        if phase == FLYING and wave >= GROUNDER_FROM as f32
-            if run_a[CLOCK] < GROUNDER_AT and clock >= GROUNDER_AT
-                let angle = chance(3, luck) * 2.0 * PI as f32
-                grounder = grounder_life(wave as int)
-                grounder_x = clamp(x + cos(angle) * GROUNDER_DISTANCE, 0.0, ARENA_WIDTH)
-                grounder_y = clamp(y + sin(angle) * GROUNDER_DISTANCE, 0.0, ARENA_HEIGHT)
-            else if grounder > 0.0
-                let distance = max(apart(grounder_x, grounder_y, x, y), 0.01)
-                let cell = cell_at(grounder_x, grounder_y)
-                let here = way[cell] as int
-                var ahead_x = (x - grounder_x) / distance
-                var ahead_y = (y - grounder_y) / distance
-                let next = cell_at(grounder_x + ahead_x * GROUNDER_ROOM * 2.0, grounder_y + ahead_y * GROUNDER_ROOM * 2.0)
-                if is_detour(here, distance) or way[next] as int == NO_WAY
-                    ahead_x = downhill(way[max(cell - 1, 0)] as int, here, way[min(cell + 1, CELLS - 1)] as int)
-                    ahead_y = downhill(way[max(cell - CELLS_ACROSS, 0)] as int, here, way[min(cell + CELLS_ACROSS, CELLS - 1)] as int)
-                let length = max(apart(0.0, 0.0, ahead_x, ahead_y), 0.01)
-                grounder_x += ahead_x / length * GROUNDER_SPEED * step
-                grounder_y += ahead_y / length * GROUNDER_SPEED * step
         for stack in FIRST_STACK[map]..FIRST_STACK[map + 1]
             x = cleared_x(stack, x, y, PLAYER_RADIUS)
             y = cleared_y(stack, x, y, PLAYER_RADIUS)
-            grounder_x = cleared_x(stack, grounder_x, grounder_y, GROUNDER_ROOM)
-            grounder_y = cleared_y(stack, grounder_x, grounder_y, GROUNDER_ROOM)
-
-        // The camera stays on the player, who flies above the floor, and pulls back when
-        // the wave is over. It does not leave a destroyed ship at once.
-        let falling = phase == OVER and plates <= 0.0 and clock < CURTAIN_SECONDS
-        let far = 0.0 if phase == FLYING or phase == WAITING or falling else 1.0
-        var wide = eased(run_a[WIDE], far, CAMERA_GRIP, real_step)
-        if wide < 0.002: wide = 0.0
-        let zoom = mix(CLOSE_ZOOM, WIDE_ZOOM, wide)
-
-        run_b[PHASE] = phase
-        run_b[CLOCK] = clock
-        run_b[STEP] = step
-        run_b[TICK] = tick
-        run_b[STARTING] = starting
-        run_b[WAVE] = wave
-        run_b[HELD] = 1.0 if frame.mouse_down else 0.0
         run_b[PLAYER_X] = x
         run_b[PLAYER_Y] = y
         run_b[PLAYER_VX] = vx
         run_b[PLAYER_VY] = vy
-        run_b[PLATES] = plates
-        run_b[SAFE] = safe
-        run_b[RAMMING] = ramming
-        run_b[CHARGE] = charge
-        run_b[PULL] = pull
-        run_b[FIRED] = fired
-        run_b[SPARK] = spark
-        run_b[BEAM_X] = beam_x
-        run_b[BEAM_Y] = beam_y
-        run_b[BLAST] = blast
-        run_b[BLAST_X] = blast_x
-        run_b[BLAST_Y] = blast_y
-        run_b[MINED] = mined
-        run_b[MINE_X] = mine_x
-        run_b[MINE_Y] = mine_y
-        run_b[CHAIN] = chain
-        run_b[QUIET] = quiet
-        run_b[LEAPS] = leaps
-        run_b[LEAPING] = leaping
-        run_b[LONGEST] = longest
-        run_b[SCORE] = score
-        run_b[FINALE_LIT] = finale_lit
-        run_b[BIGGEST] = biggest
-        run_b[LEVELS] = levels as f32
-        run_b[PICKS] = picks
-        run_b[DRAW] = draw
-        run_b[COINS] = coins
-        run_b[COUNT] = count
-        run_b[GUN] = gun
-        run_b[TARGET] = target as f32
-        run_b[SHOT_X] = shot_x
-        run_b[SHOT_Y] = shot_y
-        run_b[GROUNDER] = grounder
-        run_b[GROUNDER_X] = grounder_x
-        run_b[GROUNDER_Y] = grounder_y
-        run_b[BURST] = burst
-        run_b[DART] = dart
-        run_b[DARTING] = darting
-        run_b[DART_X] = dart_x
-        run_b[DART_Y] = dart_y
-        run_b[DART_ANGLE] = dart_angle
-        run_b[TRAIN] = train if phase == FLYING and not opening else 0.0
-        run_b[TRACK] = track
-        run_b[SLOW] = slow
-        run_b[SHAKE] = shake
+        run_b[FACING] = facing(across(vx, vy), run_a[FACING])
+
+    // The Grounder comes some way into a wave and walks after the player, around the stacks.
+    forall i in 0..1
+        let map = run_b[MAP] as int
+        let wave = run_b[WAVE] as int
+        let player_x = run_b[PLAYER_X]
+        let player_y = run_b[PLAYER_Y]
+        var x = run_b[GROUNDER_X]
+        var y = run_b[GROUNDER_Y]
+        let hunts = run_b[PHASE] == FLYING and wave >= GROUNDER_FROM
+        if hunts and run_a[CLOCK] < GROUNDER_AT and run_b[CLOCK] >= GROUNDER_AT
+            let angle = any_angle(3, run_b[LUCK] as int)
+            run_b[GROUNDER] = grounder_life(wave)
+            x = clamp(player_x + cos(angle) * GROUNDER_DISTANCE, 0.0, ARENA_WIDTH)
+            y = clamp(player_y + sin(angle) * GROUNDER_DISTANCE, 0.0, ARENA_HEIGHT)
+        else if hunts and run_b[GROUNDER] > 0.0
+            let distance = max(apart(x, y, player_x, player_y), 0.01)
+            var ahead_x = (player_x - x) / distance
+            var ahead_y = (player_y - y) / distance
+            let cell = cell_at(x, y)
+            let here = way[cell] as int
+            let next = cell_at(x + ahead_x * GROUNDER_ROOM * 2.0, y + ahead_y * GROUNDER_ROOM * 2.0)
+            if is_detour(here, distance) or way[next] as int == NO_WAY
+                ahead_x = downhill(way[cell_left(cell)] as int, here, way[cell_right(cell)] as int)
+                ahead_y = downhill(way[cell_above(cell)] as int, here, way[cell_below(cell)] as int)
+            let length = max(apart(0.0, 0.0, ahead_x, ahead_y), 0.01)
+            x += ahead_x / length * GROUNDER_SPEED * run_b[STEP]
+            y += ahead_y / length * GROUNDER_SPEED * run_b[STEP]
+        for stack in FIRST_STACK[map]..FIRST_STACK[map + 1]
+            x = cleared_x(stack, x, y, GROUNDER_ROOM)
+            y = cleared_y(stack, x, y, GROUNDER_ROOM)
+        run_b[GROUNDER_X] = x
+        run_b[GROUNDER_Y] = y
+
+    // The camera stays on the player, who flies above the floor, and pulls back when the wave
+    // is over. It does not leave a destroyed ship at once.
+    forall i in 0..1
+        let phase = run_b[PHASE]
+        let luck = run_b[LUCK] as int
+        let falling = phase == OVER and run_b[PLATES] <= 0.0 and run_b[CLOCK] < CURTAIN_SECONDS
+        let far = 0.0 if phase == FLYING or phase == WAITING or falling else 1.0
+        let eased_out = eased(run_a[WIDE], far, CAMERA_GRIP, run_b[REAL_STEP])
+        let wide = 0.0 if eased_out < 0.002 else eased_out
+        let zoom = mix(CLOSE_ZOOM, WIDE_ZOOM, wide)
+        let x = mix(run_b[PLAYER_X], ARENA_WIDTH * 0.5, wide)
+        let y = mix(run_b[PLAYER_Y], ARENA_HEIGHT * 0.5, wide)
+        let shake = run_b[SHAKE] / zoom
         run_b[WIDE] = wide
         run_b[ZOOM] = zoom
-        let middle_x = mix(x, ARENA_WIDTH * 0.5, wide)
-        let middle_y = mix(y, ARENA_HEIGHT * 0.5, wide)
-        run_b[CAMERA_X] = across(middle_x, middle_y) + (chance(4, luck) - 0.5) * shake / zoom
-        run_b[CAMERA_Y] = down(middle_x, middle_y) - PLAYER_HOVER * LIFT + (chance(5, luck) - 0.5) * shake / zoom
-        run_b[LUCK] = luck as f32
-        run_b[REACHED] = spark if firing else run_a[REACHED]
-        run_b[TIME] = run_a[TIME] + step
-        run_b[SHIP] = ship
-        run_b[FACING] = facing(across(vx, vy), run_a[FACING])
-        run_b[OFFERING] = 1.0 if offering else 0.0
-        run_b[POINTED] = ship_pointed
-        run_b[STILL] = 1.0 if calm else 0.0
-        run_b[HURT] = hurt
-        run_b[PROMPT] = if phase == FLYING and wave <= PROMPT_WAVES and charge >= 1.0 and near >= PROMPT_CROWD and not demo
-            WITH_FINGER if settings[FINGERS] == 1 else WITH_MOUSE
-        else
-            0.0
+        run_b[CAMERA_X] = across(x, y) + (chance(4, luck) - 0.5) * shake
+        run_b[CAMERA_Y] = down(x, y) - PLAYER_HOVER * LIFT + (chance(5, luck) - 0.5) * shake
 
-        run_b[AWAKE] = 1.0 if awake else 0.0
-        run_b[HOVERED] = 1.0 if frame.hovering else 0.0
-        run_b[IDLE] = idle
-        run_b[DEMO] = 1.0 if demo else 0.0
-        run_b[FLIGHTS] = flights
-        run_b[MAP] = map as f32
-        run_b[LAYING] = 1.0 if laying else 0.0
-        run_b[SWEEP] = sweep if phase == FLYING and not opening else 0.0
-        run_b[HOT_X] = hot_x
-        run_b[HOT_Y] = hot_y
-        run_b[HOT_VX] = hot_vx
-        run_b[HOT_VY] = hot_vy
-        run_b[HOT] = hot if phase == FLYING and not opening else 0.0
-        run_b[SURGE] = surge if phase == FLYING and not opening else 0.0
-        run_b[CANAL] = canal
-        run_b[LIVE] = 1.0 if live and phase == FLYING and not opening else 0.0
+    // What the picture offers: another ship, and the hint that a press would pay off now.
+    forall i in 0..1
+        let phase = run_b[PHASE]
+        let ship = ship_under(run_b[POINTER_X] / PIXELS_PER_POINT, run_b[POINTER_Y] / PIXELS_PER_POINT)
+        let has_results = phase == OVER and run_b[COUNT] == 0.0 and run_b[CHAIN] == 0.0 and run_b[CLOCK] > CURTAIN_SECONDS
+        let offering = phase == WAITING and is_set(run_b[AWAKE]) or has_results
+        let learning = phase == FLYING and run_b[WAVE] <= PROMPT_WAVES and not is_set(run_b[DEMO])
+        let pays_off = run_b[CHARGE] >= 1.0 and run_b[CROWD] >= PROMPT_CROWD
+        let hand f32 = WITH_FINGER if settings[FINGERS] == 1 else WITH_MOUSE
+        run_b[OFFERING] = flag(offering)
+        run_b[POINTED] = ship as f32 if offering and ship != NO_SHIP else run_b[SHIP]
+        run_b[PROMPT] = hand if learning and pays_off else 0.0
 
-        // Of what it does by itself the machine tells nothing.
-        board[0] = (WAITING if demo else phase) as f32
-        board[1] = clock
-        board[2] = score
-        board[3] = (0.0 if demo else chain) as f32
-        board[4] = longest
-        board[5] = plates
-        board[6] = charge
-        board[7] = alive
-        board[8] = wave
-        board[9] = picks
+    // The board, for the page. Of what the machine does by itself it tells nothing.
+    forall i in 0..1
+        let demo = is_set(run_b[DEMO])
+        let levels = run_b[LEVELS] as int
+        let train_comes = is_announced(run_b[TRAIN], TRAIN_EVERY, TRAIN_WARNING)
+        let beam_comes = is_announced(run_b[SWEEP], SWEEP_EVERY, SWEEP_WARNING)
+        let surge_comes = is_announced(run_b[SURGE], SURGE_EVERY, SURGE_WARNING)
+        board[0] = WAITING if demo else run_b[PHASE]
+        board[1] = run_b[CLOCK]
+        board[2] = run_b[SCORE]
+        board[3] = 0.0 if demo else run_b[CHAIN]
+        board[4] = run_b[LONGEST]
+        board[5] = run_b[PLATES]
+        board[6] = run_b[CHARGE]
+        board[7] = atomic_exchange(tally, ALIVE, 0 as i32) as f32
+        board[8] = run_b[WAVE]
+        board[9] = run_b[PICKS]
         for card in 0..OFFERS
-            board[10 + card] = offered(levels, card, draw as int) as f32
-        board[13] = card_under(pointer_x / PIXELS_PER_POINT, pointer_y / PIXELS_PER_POINT) as f32
-        board[14] = (0 if demo else levels) as f32
-        board[15] = biggest
-        board[16] = ship_pointed
-        let train_comes = train > TRAIN_EVERY - TRAIN_WARNING and place == YARD
-        let surge_comes = surge > SURGE_EVERY - SURGE_WARNING and place == UNDERCITY
-        let beam_comes = sweep > SWEEP_EVERY - SWEEP_WARNING and place == DUNES
-        board[17] = if phase == FLYING and not demo and (train_comes or beam_comes or surge_comes)
-            1.0
-        else
-            0.0
-        board[18] = fired
+            board[10 + card] = offered(levels, card, run_b[DRAW] as int) as f32
+        board[13] = card_under(run_b[POINTER_X] / PIXELS_PER_POINT, run_b[POINTER_Y] / PIXELS_PER_POINT) as f32
+        board[14] = 0.0 if demo else levels as f32
+        board[15] = run_b[BIGGEST]
+        board[16] = run_b[POINTED]
+        board[17] = flag((train_comes or beam_comes or surge_comes) and not demo)
+        board[18] = run_b[FIRED]
         for kind in 0..KINDS
             board[19 + kind] = atomic_add(tally, BROKEN + kind, 0 as i32) as f32
-        board[24] = map as f32
-        board[25] = coins
-        board[26] = count
-        board[27] = 1.0 if awake else 0.0
+        board[24] = run_b[MAP]
+        board[25] = run_b[COINS]
+        board[26] = run_b[COUNT]
+        board[27] = run_b[AWAKE]
 
     // 2. Lay. A new map is laid out in one frame, and then stays.
     forall cell in 0..CELLS
@@ -946,6 +944,8 @@ gpu frame
             hiding[cell] = stacks as i32
 
     // 3. Clear.
+    forall i in 0..1
+        atomic_exchange(tally, TILED, 0 as i32)
     forall cell in 0..CELLS
         atomic_exchange(first, cell, NOBODY as i32)
         atomic_exchange(burned, cell, 0 as i32)

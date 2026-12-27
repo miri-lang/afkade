@@ -22,6 +22,11 @@ fn from_line(x f32, y f32, from_x f32, from_y f32, to_x f32, to_y f32) f32
     let share = clamp(((x - from_x) * along_x + (y - from_y) * along_y) / length, 0.0, 1.0)
     apart(x, y, from_x + along_x * share, from_y + along_y * share)
 
+/// Whether a danger that comes every `every` seconds shows itself already, `warning` seconds
+/// ahead, when its clock stands at `clock`. Until then it may still choose its place.
+fn is_announced(clock f32, every f32, warning f32) bool
+    clock > every - warning
+
 /// How far behind the point it aims at Darter `who` starts.
 fn dart_runup(who int) f32
     DART_RUNUP + (who / DART_ABREAST) as f32 * DART_SPACING

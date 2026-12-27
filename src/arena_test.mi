@@ -29,3 +29,19 @@ fn the_camera_position_is_the_middle_of_the_screen()
 fn a_pixel_leads_back_to_the_position_drawn_there()
     let pixel = on_screen(900.0, 700.0, 0.25, SCREEN_HEIGHT)
     assert(abs(in_arena(pixel, 700.0, 0.25, SCREEN_HEIGHT) - 900.0) < 0.01)
+
+@test
+fn the_neighbours_of_a_cell_are_one_step_away()
+    let cell = cell_at(1000.0, 1000.0)
+    assert_eq(cell_left(cell), cell_at(1000.0 - CELL_SIZE, 1000.0))
+    assert_eq(cell_right(cell), cell_at(1000.0 + CELL_SIZE, 1000.0))
+    assert_eq(cell_above(cell), cell_at(1000.0, 1000.0 - CELL_SIZE))
+    assert_eq(cell_below(cell), cell_at(1000.0, 1000.0 + CELL_SIZE))
+
+@test
+fn no_neighbour_is_outside_the_grid()
+    let last = CELLS_ACROSS * CELLS_DOWN - 1
+    assert_eq(cell_left(0), 0)
+    assert_eq(cell_above(5), 0)
+    assert_eq(cell_right(last), last)
+    assert_eq(cell_below(last - 5), last)

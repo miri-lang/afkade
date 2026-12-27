@@ -19,6 +19,10 @@ fn chance(who int, draw int) f32
     let mixed = hash_u32(wrapping_add(hash_u32(who as u32), draw as u32))
     mixed as f32 / 4294967295.0
 
+/// A direction in radians, any of them, by the same rule as `chance`.
+fn any_angle(who int, draw int) f32
+    chance(who, draw) * 2.0 * PI as f32
+
 /// How far a drone moves from another `distance` away to keep its own space.
 fn elbow_room(distance f32) f32
     max(0.0, SEPARATION - distance) * PUSH

@@ -35,6 +35,22 @@ fn cell_row(y f32) int
 fn cell_at(x f32, y f32) int
     cell_row(y) * CELLS_ACROSS + cell_column(x)
 
+/// The cell to the left of `cell`. The first cell of the grid is its own neighbour.
+fn cell_left(cell int) int
+    max(cell - 1, 0)
+
+/// The cell to the right of `cell`. The last cell of the grid is its own neighbour.
+fn cell_right(cell int) int
+    min(cell + 1, CELLS_ACROSS * CELLS_DOWN - 1)
+
+/// The cell above `cell`, or the first cell for one in the top row.
+fn cell_above(cell int) int
+    max(cell - CELLS_ACROSS, 0)
+
+/// The cell below `cell`, or the last cell for one in the bottom row.
+fn cell_below(cell int) int
+    min(cell + CELLS_ACROSS, CELLS_ACROSS * CELLS_DOWN - 1)
+
 /// Where the place `x` is on a screen `size` pixels long, seen by a
 /// camera at `camera`.
 fn on_screen(x f32, camera f32, zoom f32, size int) f32
