@@ -15,6 +15,8 @@ more and sharper, `coin.webp` the coin and `stick.webp` the joystick, cut out so
 lean. `icon.png` is the coin again, and `card.jpg` a picture of the page for links to it.
 `web/cabinet.js` says where the screen and the slot are in the painting.
 
+`docs/screenshot.webp` is a picture of the game, so it shows this art too.
+
 | | |
 |---|---|
 | Made by | Viacheslav Shynkarenko, 2026 |

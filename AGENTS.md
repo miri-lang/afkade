@@ -44,6 +44,7 @@ the commit in `.miri-version`; CI does.
 | `src/<topic>_test.mi` | Their tests. |
 | `web/` | The page around the game. |
 | `tools/` | Scripts the gate runs. |
+| `docs/` | The picture in the README. |
 | `build/` | Output. Never committed. |
 
 **The boundary.** Simulation, collision, spawning and rendering are Miri,
