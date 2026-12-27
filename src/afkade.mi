@@ -145,9 +145,11 @@ const OFFERING = 63
 const POINTED = 64
 // 1 for a player who asked for less motion.
 const STILL = 65
-// How much a hit still shows, and 1 while a press would pay off.
+// How much a hit still shows, and how the picture says that a press would pay off now.
 const HURT = 66
 const PROMPT = 67
+const WITH_MOUSE = 1.0
+const WITH_FINGER = 2.0
 // 1 while somebody is at the machine, which the pointer tells. Without anybody it plays
 // by itself, or shows only the yard to those who asked for less motion.
 const AWAKE = 68
@@ -357,12 +359,13 @@ gpu var scene = Array<f32, PIXELS * 3>()
 gpu var paint = Array<f32, PIXELS * CHANNELS>()
 
 // From the page, which fills it once, before the first frame: a number that makes
-// this visit's chances its own, 1 for a player who asked for less motion, and the ship
-// that was flown the last time.
+// this visit's chances its own, 1 for a player who asked for less motion, the ship that
+// was flown the last time, and 1 for a player who plays with fingers.
 const SEED = 0
 const CALM = 1
 const LAST_SHIP = 2
-gpu var settings = Array<i32, 3>()
+const FINGERS = 3
+gpu var settings = Array<i32, 4>()
 
 // For the page: phase, seconds, score, chain, longest chain, plates, charge,
 // drones alive, wave, picks left, the three cards, the card under the pointer,
@@ -857,7 +860,7 @@ gpu frame
         run_b[STILL] = 1.0 if calm else 0.0
         run_b[HURT] = hurt
         run_b[PROMPT] = if phase == FLYING and wave <= PROMPT_WAVES and charge >= 1.0 and near >= PROMPT_CROWD and not demo
-            1.0
+            WITH_FINGER if settings[FINGERS] == 1 else WITH_MOUSE
         else
             0.0
 
@@ -2031,13 +2034,18 @@ gpu frame
                 green += wall * 0.2
                 blue += wall * 0.15
 
-        // A mouse over the ship, its button blinking: press now.
-        if run_b[PROMPT] == 1.0
-            let mouse_x = (right - across(player_x, player_y)) * zoom / PIXELS_PER_POINT
-            let mouse_y = (below - down(player_x, player_y) + PLAYER_HOVER * LIFT) * zoom / PIXELS_PER_POINT + 92.0
-            let body = from_box(mouse_x, mouse_y, 15.0, 22.0, 14.0)
-            let button = body < -3.0 and mouse_x < -1.0 and mouse_y < -3.0
-            let line = max(band(body, 0.0, 1.2, 1.0), band(from_line(mouse_x, mouse_y, 0.0, -20.0, 0.0, -2.0), 0.0, 0.8, 1.0))
+        // Press now: a mouse over the ship with its button blinking, or a hand that taps.
+        if run_b[PROMPT] != 0.0
+            let hint_x = (right - across(player_x, player_y)) * zoom / PIXELS_PER_POINT
+            let hint_y = (below - down(player_x, player_y) + PLAYER_HOVER * LIFT) * zoom / PIXELS_PER_POINT + 92.0
+            var body = from_box(hint_x, hint_y, 15.0, 22.0, 14.0)
+            var button = body < -3.0 and hint_x < -1.0 and hint_y < -3.0
+            var line = max(band(body, 0.0, 1.2, 1.0), band(from_line(hint_x, hint_y, 0.0, -20.0, 0.0, -2.0), 0.0, 0.8, 1.0))
+            if run_b[PROMPT] == WITH_FINGER
+                let knuckle = min(from_line(hint_x, hint_y, 4.0, 3.0, 4.0, 8.0), from_line(hint_x, hint_y, 11.0, 4.0, 11.0, 8.0))
+                body = min(from_box(hint_x + 4.0, hint_y + 4.0, 5.0, 18.0, 5.0), from_box(hint_x - 4.0, hint_y - 11.0, 13.0, 12.0, 7.0))
+                button = body > 3.0 and hint_y < -6.0 and abs(apart(hint_x, hint_y, -4.0, -16.0) - 13.0) < 1.8
+                line = max(band(body, 0.0, 1.2, 1.0), band(knuckle, 0.0, 0.8, 1.0))
             let pressed = 1.0 if fract(run_b[TIME] * 2.0) < 0.5 else 0.15
             let lit = max(line, pressed if button else 0.0)
             let back = 0.6 if body < 0.0 else 0.0

@@ -54,7 +54,7 @@ never a reason to move the work into JavaScript.
 | The page | The kernels |
 |---|---|
 | The arcade machine around the screen, its coin, the way in and back | Whether anybody is at the screen, and what it plays by itself when not |
-| The keyboard, as a hand that moves the pointer | Where the ship flies, and what a press does |
+| The keyboard and fingers, as hands that move the pointer | Where the ship flies, and what a press does |
 | Pausing | Everything that moves |
 | The words over the picture | Where a card is, what it offers, which one was picked |
 | Sounds, chosen from how `board` changed | When a chain grows, a plate breaks, a wave ends |
@@ -65,7 +65,8 @@ never a reason to move the work into JavaScript.
 They meet in four places only:
 
 - `settings`, a buffer the page fills once, before the first frame: a seed,
-  whether the player asked for less motion, and the ship flown last time.
+  whether the player asked for less motion, the ship flown last time, and whether the
+  screen is a touch screen.
 - The pointer, which the driver hands to every frame. The page keeps it off the screen
   until a coin is in, and the game shows its title once it has arrived.
 - `art`, a buffer the page fills once with the pixels of `web/art.webp` and of one more
@@ -119,7 +120,8 @@ make -j3 gate      # check, test, build, smoke
   second wave twice, once for another coin, and starts again. It needs Deno. CI has no GPU and skips it, so a
   green CI run does not cover it. The pilot never gets past the second wave, so
   the Grounder, the train and the endless waves are checked by eye.
-- A visual change is also looked at: `make serve`, then a browser.
+- A visual change is also looked at: `make serve`, then a browser. Safari compiles the
+  kernels in its own way, so a change to them is looked at there too.
 - How a run feels is in `src/tuning.mi`. Change a number there, not in a kernel.
 
 ## 5. When Miri gets in the way

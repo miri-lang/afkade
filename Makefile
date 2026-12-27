@@ -18,6 +18,10 @@ AUDIO ?=
 SOURCES := $(shell find src -name '*.mi')
 BUNDLE := build/afkade
 SITE := build/site
+# Safari cannot tell which `select` the first of these calls. The second gives the same.
+# TODO: copy the bundle as it is when the compiler writes a conversion Safari accepts.
+CAST := select(i32(t), -2147483648, t < -2147483648.0)
+SAFE_CAST := i32(max(t, -2147483648.0))
 
 .PHONY: gate fmt check test build smoke serve skills
 
@@ -40,7 +44,8 @@ test:
 build:
 	@mkdir -p $(BUNDLE) $(SITE)
 	$(MIRI) build --release --target web-gpu --out $(BUNDLE) src/afkade.mi
-	cp web/* $(BUNDLE)/miri-gpu.js $(BUNDLE)/afkade.json $(SITE)/
+	cp web/* $(BUNDLE)/miri-gpu.js $(SITE)/
+	sed 's/$(CAST)/$(SAFE_CAST)/g' $(BUNDLE)/afkade.json > $(SITE)/afkade.json
 	@rm -rf $(SITE)/audio && mkdir $(SITE)/audio
 	@echo '[]' > $(SITE)/audio/songs.json && echo '{}' > $(SITE)/audio/sounds.json
 	$(if $(AUDIO),cp $(AUDIO)/* $(SITE)/audio/)

@@ -11,6 +11,7 @@ import * as cabinet from "./cabinet.js";
 import * as keys from "./keys.js";
 import * as music from "./music.js";
 import * as sound from "./sound.js";
+import * as touch from "./touch.js";
 
 const WAITING = 0;
 const FLYING = 1;
@@ -263,6 +264,7 @@ function show(values) {
   if ((phase === CHOOSING) !== (before.phase === CHOOSING)) music.hush(phase === CHOOSING);
   if (phase !== before.phase || asking !== before.asking || ended !== before.ended) {
     const choices = phase === CHOOSING ? ".card" : waiting ? "#ships > div" : "";
+    touch.act({ flying: phase === FLYING });
     keys.act({ flying: phase === FLYING, choices, wayOut: asking ? "#quit" : "" });
   }
   if (!awake && before.awake) cabinet.leave();
@@ -294,7 +296,23 @@ document.addEventListener("pointerdown", ({ target }) => {
   sound.wake();
   if (target === element("screen")) pause(false);
 });
+// A touch may start sound only when it ends.
+document.addEventListener("touchend", sound.wake);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && before.phase === FLYING && before.awake) pause(true);
+});
 keys.listen(() => pause(!isPaused), stepBack);
+touch.listen(() => {
+  const wasPaused = isPaused;
+  pause(false);
+  return wasPaused;
+});
+if (touch.isTouchScreen) {
+  // Out of the corner of the screen, where a thumb steers, into the corner of the window.
+  document.querySelector("main").append(element("switches"));
+  document.body.classList.add("fingers");
+  write(element("hands"), "One thumb steers. Tap with the other to fire.");
+}
 showMute();
 for (const words of document.querySelectorAll(".ink")) write(words, words.textContent);
 
@@ -303,21 +321,30 @@ async function texels(url) {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
   const picture = await createImageBitmap(await response.blob(), { colorSpaceConversion: "none" });
-  const context = new OffscreenCanvas(picture.width, picture.height).getContext("2d");
+  const { width, height } = picture;
+  const context = new OffscreenCanvas(width, height).getContext("2d");
   context.drawImage(picture, 0, 0);
-  return new Uint32Array(context.getImageData(0, 0, picture.width, picture.height).data.buffer);
+  picture.close();
+  return new Uint32Array(context.getImageData(0, 0, width, height).data.buffer);
 }
 
 /** The sheets of all the maps, one below the other, in the order of `src/art.mi`. */
-async function sheets() {
-  const parts = await Promise.all(SHEETS.map(texels));
-  const all = new Uint32Array(parts.reduce((length, part) => length + part.length, 0));
+async function sheets(length) {
+  const all = new Uint32Array(length);
   let at = 0;
-  for (const part of parts) {
+  // One after the other: all of them open at once are more than a tablet likes to give.
+  for (const sheet of SHEETS) {
+    const part = await texels(sheet);
     all.set(part, at);
     at += part.length;
   }
   return all;
+}
+
+// The driver writes what goes wrong on the console, which a tablet does not have.
+function watch(device) {
+  device.addEventListener("uncapturederror", ({ error }) => explain(`Afkade cannot run on this GPU. ${error.message}`), { once: true });
+  device.lost.then(() => explain("The browser has taken the GPU away from the game. Load the page again to play."));
 }
 
 async function start() {
@@ -331,13 +358,17 @@ async function start() {
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   // The game reads these numbers once, before its first frame.
   const settings = manifest.buffers.find(({ name }) => name === "settings");
-  settings.initialData = [Math.floor(Math.random() * MOST_SEEDS), calm ? 1 : 0, Math.min(recall(SHIP), SHIPS.length - 1)];
-  manifest.buffers.find(({ name }) => name === "art").initialData = await sheets();
+  settings.initialData = [Math.floor(Math.random() * MOST_SEEDS), calm ? 1 : 0, Math.min(recall(SHIP), SHIPS.length - 1), touch.isTouchScreen ? 1 : 0];
+  const art = manifest.buffers.find(({ name }) => name === "art");
+  art.initialData = await sheets(art.length);
   game = await mount(element("screen"), manifest, { statsBuffer: "board", statsHz: 20, onStats: show });
+  art.initialData = null;
+  const { device } = element("screen").getContext("webgpu").getConfiguration?.() ?? {};
+  if (device) watch(device);
   cabinet.ready(() => pause(false));
 }
 
 start().catch((error) => {
   console.error(error);
-  explain("Afkade could not start on this device. The browser console has the reason.");
+  explain(`Afkade could not start on this device. ${error.message}`);
 });

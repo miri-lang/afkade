@@ -2,9 +2,10 @@
 // Copyright (c) Viacheslav Shynkarenko
 
 // The keyboard. The game knows only a pointer, so the keys move one: in flight it is held
-// away from the ship, which is always in the middle, and between choices it steps from one
-// to the next.
+// away from the ship, and between choices it steps from one to the next.
 // TODO: hand the keys themselves to the game when the web driver has them for a frame.
+
+import { isOver, middle, pointAt, press, release, steer } from "./pointer.js";
 
 const DIRECTIONS = {
   ArrowLeft: [-1, 0], KeyA: [-1, 0],
@@ -14,52 +15,37 @@ const DIRECTIONS = {
 };
 const FIRES = ["Space", "Enter"];
 const PAUSES = ["KeyP", "Escape"];
-// How far from the ship the pointer is held, as a part of the screen's height.
-const REACH = 0.4;
 
-const screen = document.getElementById("screen");
 const held = new Set();
 let isUsed = false;
 let isPressed = false;
-let at = null;
 let scene = { flying: false, choices: "", wayOut: "" };
 
-// The driver wants no more than a place. A made-up pointer could not be captured.
-const send = (type) => screen.dispatchEvent(new MouseEvent(type, { clientX: at.x, clientY: at.y, bubbles: true }));
-
-function pointAt(x, y) {
-  at = { x, y };
-  isUsed = true;
-  document.body.classList.add("keys");
-  send("pointermove");
+function use(isNow) {
+  isUsed = isNow;
+  document.body.classList.toggle("keys", isNow);
 }
 
-const middle = (box) => [box.left + box.width / 2, box.top + box.height / 2];
-
-function steer() {
-  const box = screen.getBoundingClientRect();
-  const [x, y] = middle(box);
+function fly() {
   const directions = scene.flying ? [...held].map((code) => DIRECTIONS[code]) : [];
   const right = Math.sign(directions.reduce((sum, [dx]) => sum + dx, 0));
   const down = Math.sign(directions.reduce((sum, [, dy]) => sum + dy, 0));
-  const reach = box.height * REACH / Math.max(Math.hypot(right, down), 1);
-  pointAt(x + right * reach, y + down * reach);
+  const slant = Math.max(Math.hypot(right, down), 1);
+  steer(right / slant, down / slant);
 }
 
 function choose(step) {
   const choices = scene.choices ? [...document.querySelectorAll(scene.choices)] : [];
   const boxes = choices.map((choice) => choice.getBoundingClientRect());
-  const pointed = boxes.findIndex((box) => at && at.x >= box.left && at.x < box.right && at.y >= box.top && at.y < box.bottom);
+  const pointed = boxes.findIndex(isOver);
   const from = pointed >= 0 ? pointed : choices.findIndex((choice) => choice.classList.contains("chosen"));
   const next = from < 0 ? Math.floor(choices.length / 2) : Math.min(Math.max(from + step, 0), choices.length - 1);
   if (choices.length > 0) pointAt(...middle(boxes[next]));
 }
 
-function release() {
-  if (!isPressed) return;
+function letGo() {
+  if (isPressed) release();
   isPressed = false;
-  send("pointerup");
-  send("click");
 }
 
 /**
@@ -68,7 +54,7 @@ function release() {
  */
 export function act(next) {
   scene = next;
-  if (isUsed) steer();
+  if (isUsed) fly();
 }
 
 /**
@@ -86,34 +72,36 @@ export function listen(pause, stepBack) {
     if (PAUSES.includes(code)) {
       if (scene.flying) pause();
       else if (code === "Escape" && scene.wayOut) {
+        use(true);
         pointAt(...middle(document.querySelector(scene.wayOut).getBoundingClientRect()));
-        send("pointerdown");
-        isPressed = true;
+        press();
         release();
       } else if (code === "Escape") stepBack();
     } else if (code in DIRECTIONS) {
+      use(true);
       held.add(code);
-      if (scene.flying) steer();
+      if (scene.flying) fly();
       else choose(DIRECTIONS[code][0]);
     } else if (fires) {
-      if (!isUsed) steer();
+      if (!isUsed) fly();
+      use(true);
       isPressed = true;
-      send("pointerdown");
+      press();
     }
   });
   addEventListener("keyup", ({ code }) => {
-    if (FIRES.includes(code)) release();
-    if (held.delete(code) && scene.flying) steer();
+    if (FIRES.includes(code)) letGo();
+    if (held.delete(code) && scene.flying) fly();
   });
   addEventListener("blur", () => {
     held.clear();
-    release();
-    if (isUsed) steer();
+    letGo();
+    if (isUsed) fly();
   });
-  // A hand on the mouse takes over.
-  addEventListener("pointermove", ({ isTrusted }) => {
-    if (!isTrusted || !isUsed) return;
-    isUsed = false;
-    document.body.classList.remove("keys");
-  });
+  // A hand on the mouse or on the screen takes over.
+  for (const type of ["pointermove", "touchstart"]) {
+    addEventListener(type, ({ isTrusted }) => {
+      if (isTrusted && isUsed) use(false);
+    });
+  }
 }

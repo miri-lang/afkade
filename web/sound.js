@@ -54,7 +54,7 @@ export function wake() {
     output.connect(limiter).connect(context.destination);
     load();
   }
-  context.resume();
+  if (!isPaused) context.resume();
 }
 
 async function load() {
