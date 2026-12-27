@@ -319,10 +319,14 @@ if (touch.isTouchScreen) {
 showMute();
 for (const words of document.querySelectorAll(".ink")) write(words, words.textContent);
 
-/** The pixels of a picture, one number for each: red in the lowest byte, alpha in the highest. */
-async function texels(url) {
+async function download(url) {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+  return response;
+}
+
+/** The pixels of a picture, one number for each: red in the lowest byte, alpha in the highest. */
+async function texels(response) {
   const picture = await createImageBitmap(await response.blob(), { colorSpaceConversion: "none" });
   const { width, height } = picture;
   const context = new OffscreenCanvas(width, height).getContext("2d");
@@ -331,13 +335,13 @@ async function texels(url) {
   return new Uint32Array(context.getImageData(0, 0, width, height).data.buffer);
 }
 
-/** The sheets of all the maps, one below the other, in the order of `src/art.mi`. */
-async function sheets(length) {
+/** The pixels of all the sheets, one below the other, in the order of `src/art.mi`. */
+async function sheets(responses, length) {
   const all = new Uint32Array(length);
   let at = 0;
   // One after the other: all of them open at once are more than a tablet likes to give.
-  for (const sheet of SHEETS) {
-    const part = await texels(sheet);
+  for (const response of responses) {
+    const part = await texels(response);
     all.set(part, at);
     at += part.length;
   }
@@ -355,15 +359,14 @@ async function start() {
     explain("Afkade runs on your GPU through WebGPU, which this browser does not offer. An iPad or iPhone needs iPadOS or iOS 26, whichever browser it uses. On a computer, use a current Chrome or Edge, or Safari on macOS 26.");
     return;
   }
-  const response = await fetch("afkade.json");
-  if (!response.ok) throw new Error(`afkade.json: HTTP ${response.status}`);
-  const manifest = await response.json();
+  const [program, ...pictures] = await Promise.all(["afkade.json", ...SHEETS].map(download));
+  const manifest = await program.json();
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   // The game reads these numbers once, before its first frame.
   const settings = manifest.buffers.find(({ name }) => name === "settings");
   settings.initialData = [Math.floor(Math.random() * MOST_SEEDS), calm ? 1 : 0, Math.min(recall(SHIP), SHIPS.length - 1), touch.isTouchScreen ? 1 : 0];
   const art = manifest.buffers.find(({ name }) => name === "art");
-  art.initialData = await sheets(art.length);
+  art.initialData = await sheets(pictures, art.length);
   game = await mount(element("screen"), manifest, { statsBuffer: "board", statsHz: 20, onStats: show });
   art.initialData = null;
   const { device } = element("screen").getContext("webgpu").getConfiguration?.() ?? {};
