@@ -349,7 +349,7 @@ function watch(device) {
 
 async function start() {
   if (!navigator.gpu) {
-    explain("Afkade runs on your GPU through WebGPU, which this browser does not offer. A current Chrome, Edge or Safari does.");
+    explain("Afkade runs on your GPU through WebGPU, which this browser does not offer. An iPad or iPhone needs iPadOS or iOS 26, whichever browser it uses. On a computer, use a current Chrome or Edge, or Safari on macOS 26.");
     return;
   }
   const response = await fetch("afkade.json");

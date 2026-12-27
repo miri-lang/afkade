@@ -357,9 +357,10 @@ body:not(.playing) #switches { display: none; }
 #thumb::before { width: 120px; height: 120px; opacity: 0.35; }
 #thumb::after { width: 48px; height: 48px; left: var(--right); top: var(--down); background: #ffb84a55; opacity: 0.6; }
 
+/* Above the footer, however many lines that takes on a narrow screen. */
 #notice {
   position: absolute;
-  inset: auto 0 6%;
+  inset: auto 0 max(6%, 8rem);
   box-sizing: border-box;
   margin: 0 auto;
   border: 2px solid #a45cff;
