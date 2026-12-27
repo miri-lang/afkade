@@ -15,7 +15,6 @@ const PIXELS_PER_POINT = 1.5
 
 const ARENA_WIDTH = 5120.0
 const ARENA_HEIGHT = 2880.0
-const FLOOR_TILE = 80.0
 
 // A cell is at least as wide as the longest arc of a spark, so everything a drone can reach
 // is in its own cell or one of the eight around it.

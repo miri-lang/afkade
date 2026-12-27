@@ -17,19 +17,6 @@ fn falloff(distance f32, radius f32) f32
     let near = clamp(1.0 - distance / radius, 0.0, 1.0)
     near * near
 
-/// Brightness of a ball at `distance` from its middle: 1 there, dark at the rim, so
-/// balls that touch can be told apart, and 0 past `radius`.
-fn ball(distance f32, radius f32) f32
-    let share = distance / radius
-    if share >= 1.0: return 0.0
-    1.0 - share * share * 0.85
-
-/// Coverage of a grid line at `position`, for lines `spacing` apart: 1 on a line
-/// and for `thickness` after it, 0 between lines.
-fn grid_line(position f32, spacing f32, thickness f32) f32
-    let offset = position - floor(position / spacing) * spacing
-    1.0 if offset < thickness else 0.0
-
 /// Coverage of a ring at `distance` from its centre: 1 within `width` of
 /// `radius`, fading to 0 over the next `edge`. A radius of 0 makes it a disc.
 fn band(distance f32, radius f32, width f32, edge f32) f32

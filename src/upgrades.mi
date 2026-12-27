@@ -22,8 +22,10 @@ const NO_UPGRADE = -1
 
 const HIGHEST_LEVEL = 3
 
-// Levels are the digits of a number in this base, one digit for each upgrade.
+// Levels are the digits of a number in this base, one digit for each upgrade: what a level of
+// each one adds to the number is in `LEVEL_PLACE`.
 const LEVEL_BASE = 4
+const LEVEL_PLACE = [1, 4, 16, 64, 256, 1024, 4096, 16384]
 
 const OFFERS = 3
 const NO_CARD = -1
@@ -35,19 +37,13 @@ const CARD_WIDTH = 240.0
 const CARD_HEIGHT = 354.0
 const CARD_STRIDE = 300.0
 
-fn place(upgrade int) int
-    var value = 1
-    for _digit in 0..upgrade
-        value *= LEVEL_BASE
-    value
-
 /// The level of `upgrade` in `levels`, 0 for one the player does not have.
 fn level(levels int, upgrade int) int
-    levels / place(upgrade) % LEVEL_BASE
+    levels / LEVEL_PLACE[upgrade] % LEVEL_BASE
 
 /// `levels` with `upgrade` one level higher. It must be below `HIGHEST_LEVEL`.
 fn raised(levels int, upgrade int) int
-    levels + place(upgrade)
+    levels + LEVEL_PLACE[upgrade]
 
 /// The upgrade that comes after `skipped` others among those a player has, or `NO_UPGRADE`.
 fn owned(levels int, skipped int) int

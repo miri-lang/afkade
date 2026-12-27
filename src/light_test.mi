@@ -20,16 +20,6 @@ fn a_light_ends_at_its_radius()
     assert_eq(falloff(250.0, 100.0), 0.0)
 
 @test
-fn grid_lines_repeat_at_their_spacing()
-    assert_eq(grid_line(0.0, 40.0, 1.0), 1.0)
-    assert_eq(grid_line(80.5, 40.0, 1.0), 1.0)
-
-@test
-fn there_is_no_line_between_two_lines()
-    assert_eq(grid_line(39.0, 40.0, 1.0), 0.0)
-    assert_eq(grid_line(41.0, 40.0, 1.0), 0.0)
-
-@test
 fn a_ring_is_empty_in_the_middle()
     assert_eq(band(50.0, 50.0, 2.0, 1.0), 1.0)
     assert_eq(band(0.0, 50.0, 2.0, 1.0), 0.0)
@@ -44,12 +34,6 @@ fn a_glow_grows_with_the_crowd_and_stays_below_one()
     assert(glow_level(0.0) == 0.0)
     assert(glow_level(5.0) < glow_level(50.0))
     assert(glow_level(100000.0) < 1.0)
-
-@test
-fn a_ball_is_darkest_at_its_rim_and_ends_there()
-    assert(ball(0.0, 4.0) == 1.0)
-    assert(ball(3.9, 4.0) < 0.25 and ball(3.9, 4.0) > 0.0)
-    assert(ball(4.0, 4.0) == 0.0)
 
 @test
 fn a_halo_spreads_light_and_adds_none()

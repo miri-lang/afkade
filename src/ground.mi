@@ -40,8 +40,8 @@ fn face_light(side int) f32
     1.0
 
 /// The floor at `x`, `y`. It is made of square sections, some of them mirrored, and in the
-/// yard the rails lie on it.
-fn floor_art(map int, x f32, y f32, zoom f32, art_x out f32, art_y out f32)
+/// yard the rails lie on it. `copy` is the copy of the sheet it is taken from.
+fn floor_art(map int, x f32, y f32, copy int, art_x out f32, art_y out f32)
     let section = floor(x / SECTION) as int + floor(y / SECTION) as int * 8
     let which = (chance(section, 5) * SECTIONS[map] as f32) as int
     var across = fract(x / SECTION)
@@ -49,7 +49,6 @@ fn floor_art(map int, x f32, y f32, zoom f32, art_x out f32, art_y out f32)
     if chance(section, 6) < 0.5: across = 1.0 - across
     if chance(section, 7) < 0.5: along = 1.0 - along
     // Away from its border, so no texel of the art beside it shows.
-    let copy = level_for(TEXELS_PER_UNIT / zoom)
     let inset = level_divisor(copy) as f32 * 0.5 / SECTION_TEXELS as f32
     art_x = (clamp(across, inset, 1.0 - inset) + (which % 2) as f32) * SECTION_TEXELS as f32
     art_y = (clamp(along, inset, 1.0 - inset) + (which / 2) as f32) * SECTION_TEXELS as f32
@@ -65,12 +64,13 @@ fn shows_water(x f32, y f32) bool
     from_water(x, y) < 0.0 and from_water(x - low, y - low) < 0.0
 
 /// The water of a canal, the wall behind it and the curb around it. Away from the canals it
-/// changes nothing. `light` is how much light the point takes.
-fn canal_art(x f32, y f32, time f32, art_x out f32, art_y out f32, light out f32)
+/// changes nothing. `wet` is whether the point `shows_water`, and `light` becomes how much
+/// light it takes.
+fn canal_art(x f32, y f32, wet bool, time f32, art_x out f32, art_y out f32, light out f32)
     let shore = from_water(x, y)
     if shore >= CURB: return
     let row = BOX_ART_Y[UNDERCITY] as f32
-    if shows_water(x, y)
+    if wet
         let low_x = x - lean(CANAL_DEPTH)
         let low_y = y - lean(CANAL_DEPTH)
         let sway = sin(time * 1.3 + (low_x + low_y) * 0.02) * 5.0

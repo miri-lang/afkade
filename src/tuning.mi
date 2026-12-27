@@ -74,7 +74,6 @@ const OPENING_SHARE = 0.3
 // Around the title flies the crowd of this wave.
 const TITLE_CROWD = 3
 const FULL_AT = 45.0
-const DRONE_RADIUS = 3.0
 const TOUCH_RADIUS = 11.0
 const SEPARATION = 8.0
 const PUSH = 0.4

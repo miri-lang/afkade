@@ -1100,9 +1100,10 @@ gpu frame
             var art_y = 0.0
             var light = face_light(side)
             let wet = map == UNDERCITY and on_floor and shows_water(x, y)
+            let copy = level_for(TEXELS_PER_UNIT / zoom)
             if on_floor
-                floor_art(map, x, y, zoom, art_x, art_y)
-                if map == UNDERCITY: canal_art(x, y, run_b[TIME], art_x, art_y, light)
+                floor_art(map, x, y, copy, art_x, art_y)
+                if map == UNDERCITY: canal_art(x, y, wet, run_b[TIME], art_x, art_y, light)
                 if shadow[cell_at(x, y)] == 1: light *= SHADE
                 if map == YARD and from_edge < EDGE_STRIPE: light *= edge_stripe(x, y)
             else if owner == STACKS
@@ -1112,7 +1113,6 @@ gpu frame
 
             // The four texels around it, in the copy of the sheet that fits the zoom, and the
             // light of the four cells around the point, just outside a wall.
-            let copy = level_for(TEXELS_PER_UNIT / zoom)
             let texel_x = in_copy(art_x, copy)
             let texel_y = in_copy(art_y, copy)
             let lit_x = x / CELL_SIZE - (0.0 if side == WALL_X else 0.5)
@@ -1595,10 +1595,12 @@ gpu frame
         let high = ground[base + 3]
         let on_floor = flag(high == 0.0)
         // The point of the map this pixel shows, and the one at the height the player flies at.
-        let x = floor_x(right, below) + lean(high)
-        let y = floor_y(right, below) + lean(high)
-        let air_x = floor_x(right, below) + lean(PLAYER_HOVER)
-        let air_y = floor_y(right, below) + lean(PLAYER_HOVER)
+        let floor_at_x = floor_x(right, below)
+        let floor_at_y = floor_y(right, below)
+        let x = floor_at_x + lean(high)
+        let y = floor_at_y + lean(high)
+        let air_x = floor_at_x + lean(PLAYER_HOVER)
+        let air_y = floor_at_y + lean(PLAYER_HOVER)
         let player_x = run_b[PLAYER_X]
         let player_y = run_b[PLAYER_Y]
         let from_ship = apart(air_x, air_y, player_x, player_y)
@@ -1716,14 +1718,16 @@ gpu frame
             let distance = apart(x, y, player_x, player_y)
 
             // An arc for each plate. They blink while nothing hurts the ship, and the last one
-            // is red.
-            let place = turn_at(air_x - player_x, air_y - player_y) * most_plates(level(levels, PLATING))
-            var plate = 0.0
-            if place < run_b[PLATES] and fract(place) > 0.08: plate = band(from_ship, PLAYER_SIZE * 0.6, 1.5, edge)
-            if run_b[SAFE] > 0.0 and fract(run_b[SAFE] * 8.0) < 0.5: plate *= 0.4
+            // is red. Of these rings most of the screen is too far away to have a part.
+            let is_near = from_ship < PLAYER_SIZE
             let danger = 0.75 if run_b[PLATES] <= 1.0 else 0.0
+            var plate = 0.0
             var ram = 0.0
-            if run_b[RAMMING] > 0.0: ram = band(from_ship, PLAYER_SIZE * 0.7, run_b[RAMMING] * 3.0, edge)
+            if is_near
+                let place = turn_at(air_x - player_x, air_y - player_y) * most_plates(level(levels, PLATING))
+                if place < run_b[PLATES] and fract(place) > 0.08: plate = band(from_ship, PLAYER_SIZE * 0.6, 1.5, edge)
+                if run_b[SAFE] > 0.0 and fract(run_b[SAFE] * 8.0) < 0.5: plate *= 0.4
+                if run_b[RAMMING] > 0.0: ram = band(from_ship, PLAYER_SIZE * 0.7, run_b[RAMMING] * 3.0, edge)
 
             // On the floor the reach of the spark the charge would buy right now, and the mine.
             let ready = charge >= LEAST_CHARGE
@@ -1752,10 +1756,11 @@ gpu frame
 
             // The charge is a gold arc that closes around the ship from below, and beats once
             // it is full.
-            let filled = 1.0 - turn_at(air_x - player_x + air_y - player_y, air_x - player_x + player_y - air_y)
-            let beat = 1.0 if charge < 1.0 else 0.6 + 0.4 * cos(run_b[TIME] * 12.0)
-            let gauge = band(from_ship, PLAYER_SIZE * 0.78, 2.2, edge) * (beat if filled < charge else 0.12)
-            tint(red, green, blue, gauge, 1.0, 0.72, 0.2)
+            if is_near
+                let filled = 1.0 - turn_at(air_x - player_x + air_y - player_y, air_x - player_x + player_y - air_y)
+                let beat = 1.0 if charge < 1.0 else 0.6 + 0.4 * cos(run_b[TIME] * 12.0)
+                let gauge = band(from_ship, PLAYER_SIZE * 0.78, 2.2, edge) * (beat if filled < charge else 0.12)
+                tint(red, green, blue, gauge, 1.0, 0.72, 0.2)
 
             // A lost plate throws the swarm back behind a red ring.
             let thrown = SAFE_SECONDS - run_b[SAFE]
@@ -1788,8 +1793,9 @@ gpu frame
         // The rim of the picture: red after a hit, and gold beats when the finale is near.
         let u = (pixel % SCREEN_WIDTH) as f32 / SCREEN_WIDTH as f32
         let v = (pixel / SCREEN_WIDTH) as f32 / SCREEN_HEIGHT as f32
-        tint(red, green, blue, rim(u, v) * run_b[HURT] * 0.65, 0.9, 0.05, 0.05)
-        if phase == FLYING: add_light(red, green, blue, rim(u, v) * countdown(run_b[CLOCK]), 1.0, 0.6, 0.15)
+        let at_rim = rim(u, v)
+        tint(red, green, blue, at_rim * run_b[HURT] * 0.65, 0.9, 0.05, 0.05)
+        if phase == FLYING: add_light(red, green, blue, at_rim * countdown(run_b[CLOCK]), 1.0, 0.6, 0.15)
 
         paint[base] = red
         paint[base + 1] = green
@@ -1923,7 +1929,8 @@ gpu frame
         let phase = run_b[PHASE]
         let is_shown = (phase == FLYING or phase == FINALE or phase == CHOOSING) and not is_set(run_b[DEMO])
         let levels = run_b[LEVELS] as int
-        let upgrade = owned(levels, badge_at(pixel)) if is_shown else NO_UPGRADE
+        let badge = badge_at(pixel)
+        let upgrade = owned(levels, badge) if is_shown and badge != NO_BADGE else NO_UPGRADE
         if upgrade != NO_UPGRADE
             let base = pixel * CHANNELS
             let column = badge_x(pixel)
