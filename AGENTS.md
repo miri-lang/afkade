@@ -175,6 +175,8 @@ Everything tracked is published the moment it is pushed.
 - Art, fonts and sound are committed only with their origin and licence recorded. For the
   art that is `web/ART.md`; all rights to it are reserved, unlike the code. For the
   fonts it is `web/FONTS.md`.
+- The code is AGPL-3.0-only, with one copyright holder. Take in no code, art or sound made
+  by others, copied or contributed, unless the maintainer has agreed to it and its licence.
 - The songs and the recorded sounds are not here: their licence does not let others download
   them from a repository. `make build AUDIO=folder` adds them to a build, and `web/music.js`
   and `web/sound.js` say what the folder holds. Without them the game has no music and makes
