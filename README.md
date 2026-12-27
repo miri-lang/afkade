@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/miri-lang/afkade/actions/workflows/ci.yml/badge.svg)](https://github.com/miri-lang/afkade/actions/workflows/ci.yml)
 
-[![The Undercity on the screen of the arcade machine: one spark has set off a chain of 3,060 drones](docs/screenshot.webp)](https://afkade.me)
+[![The Undercity on the screen of the arcade machine: one spark has set off a chain of 5,864 drones](docs/screenshot.webp)](https://afkade.me)
 
 [Miri](https://miri-lang.org) is a general-purpose compiled language with GPU
 programming built in.
