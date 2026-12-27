@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) Viacheslav Shynkarenko
+
+use system.testing.{assert, assert_eq}
+use local.signs
+use local.tuning
+
+@test
+fn the_middle_of_the_picture_has_no_rim()
+    assert_eq(rim(0.5, 0.5), 0.0)
+    assert_eq(rim(0.3, 0.7), 0.0)
+    assert(rim(1.0, 0.5) > 0.99)
+
+@test
+fn the_rim_beats_only_in_the_last_seconds()
+    assert_eq(countdown(WAVE_SECONDS - LAST_SECONDS - 0.5), 0.0)
+    assert(countdown(WAVE_SECONDS - LAST_SECONDS + 1.0) > 0.0)
+
+@test
+fn the_rim_beats_harder_toward_the_end()
+    assert(countdown(WAVE_SECONDS - 1.0) > countdown(WAVE_SECONDS - 8.0))
+
+@test
+fn the_left_button_of_the_mouse_blinks_and_the_right_one_does_not()
+    var body f32 = 0.0
+    var line f32 = 0.0
+    var button = false
+    mouse_hint(-6.0, -10.0, body, line, button)
+    assert(button)
+    mouse_hint(6.0, -10.0, body, line, button)
+    assert(not button)
+
+@test
+fn the_ring_of_a_tap_is_around_the_finger_and_not_on_it()
+    var body f32 = 0.0
+    var line f32 = 0.0
+    var button = false
+    finger_hint(-4.0, -29.0, body, line, button)
+    assert(button)
+    finger_hint(-4.0, -10.0, body, line, button)
+    assert(not button and body < 0.0)

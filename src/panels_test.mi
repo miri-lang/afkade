@@ -47,8 +47,8 @@ fn the_frame_of_a_card_covers_the_card()
 
 @test
 fn a_texel_beside_a_piece_is_its_nearest_one()
-    assert_eq(piece_texel(TUBE, -3.0, 0.0), piece_texel(TUBE, 0.0, 0.0))
-    assert_eq(piece_texel(TUBE, 9999.0, 1.0), piece_texel(TUBE, 359.0, 1.0))
+    assert_eq(piece_texel(TUBE, -3, 0), piece_texel(TUBE, 0, 0))
+    assert_eq(piece_texel(TUBE, 9999, 1), piece_texel(TUBE, 359, 1))
 
 @test
 fn a_tube_is_dark_beyond_its_charge()

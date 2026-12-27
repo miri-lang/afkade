@@ -87,8 +87,8 @@ fn panel_left(panel int) f32
     if panel < LOGO: return 14.0 + (panel - PLATE_ICONS) as f32 * 33.0
     if panel == LOGO: return 320.0
     if panel < PICTURES: return shown_x(panel - SHIP_ROW) - SHOWN_SIZE * 0.5
-    if panel < FRAMES: return CARDS_LEFT + (panel - PICTURES) as f32 * CARD_STRIDE + 22.0
-    CARDS_LEFT + (panel - FRAMES) as f32 * CARD_STRIDE
+    if panel < FRAMES: return card_left(panel - PICTURES) + 22.0
+    card_left(panel - FRAMES)
 
 /// The top edge of `panel`.
 fn panel_top(panel int) f32
@@ -114,6 +114,11 @@ fn panel_width(panel int) f32
     if panel < PICTURES: return SHOWN_SIZE
     if panel < FRAMES: return 196.0
     CARD_WIDTH
+
+/// How high `panel` is.
+fn panel_height(panel int) f32
+    let piece = panel_piece(panel)
+    panel_width(panel) * PIECE_HEIGHT[piece] as f32 / PIECE_WIDTH[piece] as f32
 
 /// Whether a meter may be at a point of the screen. Most of the picture has none, and
 /// need not look through the list.
@@ -165,8 +170,9 @@ fn pip_at(x f32, y f32) int
     if pip < 0.0 or pip >= HIGHEST_LEVEL as f32 or off > PIP_SIZE: return NO_CARD
     pip as int
 
-/// Where a texel of a piece is in the buffer. Outside the piece it is the nearest one.
-fn piece_texel(piece int, x f32, y f32) int
-    let column = clamp(x, 0.0, PIECE_WIDTH[piece] as f32 - 1.0) as int
-    let row = clamp(y, 0.0, PIECE_HEIGHT[piece] as f32 - 1.0) as int
-    (PIECE_Y[piece] + row) as int * SHEET_WIDTH + PIECE_X[piece] as int + column
+/// Where the texel at `x`, `y` of a piece is in the buffer. Outside the piece it is the
+/// nearest one.
+fn piece_texel(piece int, x int, y int) int
+    let column = clamped(x, PIECE_WIDTH[piece])
+    let row = clamped(y, PIECE_HEIGHT[piece])
+    (PIECE_Y[piece] + row) * SHEET_WIDTH + PIECE_X[piece] + column

@@ -69,3 +69,30 @@ fn rain_only_adds_a_little_light()
     for spot in 0..500
         let drops = rain(spot as f32 * 3.7, spot as f32 * 2.1, 5.0)
         assert(drops >= 0.0 and drops <= RAIN_LIGHT)
+
+@test
+fn a_tint_goes_all_the_way_to_the_other_colour()
+    var red f32 = 0.2
+    var green f32 = 0.4
+    var blue f32 = 0.6
+    tint(red, green, blue, 1.0, 1.0, 0.5, 0.0)
+    assert_eq(red, 1.0)
+    assert_eq(green, 0.5)
+    assert_eq(blue, 0.0)
+
+@test
+fn light_adds_up_and_dimming_takes_a_share_of_it()
+    var red f32 = 0.5
+    var green f32 = 0.0
+    var blue f32 = 0.0
+    add_light(red, green, blue, 2.0, 0.25, 1.0, 0.0)
+    dim(red, green, blue, 0.5)
+    assert_eq(red, 0.5)
+    assert_eq(green, 1.0)
+    assert_eq(blue, 0.0)
+
+@test
+fn a_turn_starts_and_ends_at_the_left()
+    assert(turn_at(-1.0, -0.001) < 0.01)
+    assert(turn_at(-1.0, 0.001) > 0.99)
+    assert_eq(turn_at(1.0, 0.0), 0.5)

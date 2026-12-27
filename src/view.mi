@@ -65,3 +65,9 @@ fn sunken(x f32, y f32, right f32, bottom f32, depth f32) f32
     let missed = min(x, y) - lean(below) < 0.0
     if below <= 0.0 or below >= depth or missed: return 0.0
     below
+
+/// Whether something that stands `depth` down the picture is seen at a pixel `below` down it,
+/// where the picture shows a part of the map this `high` above the floor. What stands further
+/// down hides it.
+fn is_clear(high f32, below f32, depth f32) bool
+    high == 0.0 or below + high * LIFT <= depth

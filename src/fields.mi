@@ -1,0 +1,261 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) Viacheslav Shynkarenko
+
+// What the numbers in the device's buffers mean. A buffer holds plain numbers, so whatever
+// has several parts, like a drone, takes a few places in a row, and a name here says which
+// place is which. How many places each one takes is in `afkade`, beside the buffers.
+
+use system.math
+use local.arena
+
+/// A yes or no as a buffer holds it: 1 for yes, 0 for no.
+fn flag(value bool) f32
+    1.0 if value else 0.0
+
+/// Whether a field that `flag` wrote says yes.
+fn is_set(field f32) bool
+    field > 0.5
+
+// The fields of `run`.
+
+// The run: where it stands and for how many seconds, 1 in the frame in which a new swarm
+// comes, 1 in the one in which a wave opens, the coins it has cost, and the seconds left to
+// pay for another try.
+const PHASE = 0
+const CLOCK = 1
+const WAVE = 2
+const STARTING = 3
+const OPENING = 4
+const COINS = 5
+const COUNT = 6
+
+// The time: the number of the frame, how long it is with and without slow motion, how long
+// the slow motion still lasts, and the seconds since the game was opened. `LUCK` is where
+// the frame's chances start, and those of the next one start `CHANCES` further on.
+const TICK = 7
+const STEP = 8
+const REAL_STEP = 9
+const SLOW = 10
+const TIME = 11
+const LUCK = 12
+const CHANCES = 8
+
+// The machine: 1 while somebody is at it, whether the pointer was on the screen and for how
+// long it has not moved, 1 while the machine plays by itself, how many such flights there
+// were, and 1 for a player who asked for less motion.
+const AWAKE = 13
+const HOVERED = 14
+const IDLE = 15
+const DEMO = 16
+const FLIGHTS = 17
+const STILL = 18
+
+// The hands: where they point, in pixels, whether they hold the button, and 1 for a press
+// that still counts.
+const POINTER_X = 19
+const POINTER_Y = 20
+const HELD = 21
+const PRESSED = 22
+
+// The player: the ship and which way it faces, its plates, what the ram still absorbs, for how
+// long nothing hurts it, and how much a hit still shows.
+const SHIP = 23
+const PLAYER_X = 24
+const PLAYER_Y = 25
+const PLAYER_VX = 26
+const PLAYER_VY = 27
+const FACING = 28
+const PLATES = 29
+const RAMMING = 30
+const SAFE = 31
+const HURT = 32
+
+// The charge, and how many drones are close enough to add to it.
+const CHARGE = 33
+const CROWD = 34
+
+// The discharge: how long Undertow still pulls, 1 in the frame that fires, and the seconds
+// since then. In that frame `SPARK` is how far the player's spark reaches, `BEAM` where a
+// tracer ends, and `BLAST` how far the mine left by the one before reaches. `REACHED` keeps
+// the spark for its shock ring, `MINED` the mine for the next discharge.
+const PULL = 35
+const FIRING = 36
+const FIRED = 37
+const SPARK = 38
+const REACHED = 39
+const BEAM_X = 40
+const BEAM_Y = 41
+const BLAST = 42
+const BLAST_X = 43
+const BLAST_Y = 44
+const MINED = 45
+const MINE_X = 46
+const MINE_Y = 47
+
+// The chain: its drones, how many still burn, and the seconds since one was lit. Then its
+// leaps, and what it adds to: the longest chain, the score, and the finales.
+const CHAIN = 48
+const ALIGHT = 49
+const QUIET = 50
+const LEAPS = 51
+const LEAPING = 52
+const LONGEST = 53
+const SCORE = 54
+const FINALE_LIT = 55
+const BIGGEST = 56
+
+// The upgrades, the choices left, and what draws the cards.
+const LEVELS = 57
+const PICKS = 58
+const DRAW = 59
+
+// The gun: the seconds since its last shot, the drone it hit, and where.
+const GUN = 60
+const TARGET = 61
+const SHOT_X = 62
+const SHOT_Y = 63
+
+// The Grounder: the shots it can still take, its place, and the reach of its burst.
+const GROUNDER = 64
+const GROUNDER_X = 65
+const GROUNDER_Y = 66
+const BURST = 67
+
+// The next column of Darters: its clock, 1 in the frame in which it comes, and its aim.
+const DART = 68
+const DARTING = 69
+const DART_X = 70
+const DART_Y = 71
+const DART_ANGLE = 72
+
+// The map the run is on, and 1 in the frame that lays it out.
+const MAP = 73
+const LAYING = 74
+
+// The dangers of the maps. The train: its clock, and the rail it takes.
+const TRAIN = 75
+const TRACK = 76
+
+// The hot beam: its clock, its place and speed, and how far around it everything burns.
+const SWEEP = 77
+const HOT_X = 78
+const HOT_Y = 79
+const HOT_VX = 80
+const HOT_VY = 81
+const HOT = 82
+
+// The surge: its clock, the canal it takes, and 1 while lightning runs in it.
+const SURGE = 83
+const CANAL = 84
+const LIVE = 85
+
+// The camera: how far it has pulled back, from 0 to 1, its place, which is in the picture and
+// not on the floor, and how much it shakes.
+const WIDE = 86
+const ZOOM = 87
+const CAMERA_X = 88
+const CAMERA_Y = 89
+const SHAKE = 90
+
+// What the picture offers: 1 while the player may choose another ship, the one a press would
+// choose, and with which hand a press would pay off now, or 0.
+const OFFERING = 91
+const POINTED = 92
+const PROMPT = 93
+const WITH_MOUSE = 1.0
+const WITH_FINGER = 2.0
+// The values of `PHASE`.
+const WAITING = 0.0
+const FLYING = 1.0
+const FINALE = 2.0
+const OVER = 3.0
+const CHOOSING = 4.0
+
+// The fields of one drone. `BURN` is the seconds since it was lit: 0 before
+// that, and `GONE` for a place in the swarm that is empty.
+const X = 0
+const Y = 1
+const VX = 2
+const VY = 3
+const BURN = 4
+// The root of its bolt, and the jumps from there: 0 where an arc ends. Before it is lit a
+// Brute keeps the seconds since its shell cracked in `ROOT_X`.
+const ROOT_X = 5
+const ROOT_Y = 6
+const JUMPS = 7
+const GONE = -1.0
+const JUST_LIT = 0.0001
+
+// What the swarm counts for the next frame's run.
+const TOUCHING = 0
+const NEAR = 1
+const BURNING = 2
+const LIT = 3
+const ALIVE = 4
+const NEAREST = 5
+// The tiles the drones in the picture are cut into.
+const TILED = 6
+// These are never reset.
+const STRUCK = 7
+const WRECKED = 8
+// How many drones of each kind broke where the player can see it.
+const BROKEN = 9
+
+const NOBODY = -1
+const NOTHING_SIGHTED = 2147483647
+
+// Some buffers hold whole numbers, so many threads can add to one place. Light is counted in
+// these parts of one, a mark on the floor in finer ones, because it fades over many frames,
+// and lengths and times in these.
+const LIGHT_PARTS = 1000.0
+const CHAR_PARTS = 100000.0
+const LENGTH_PARTS = 16.0
+const TIME_PARTS = 1000.0
+
+// The height `ground` holds for a pixel that shows what lies beyond the edge. So far down
+// it is behind everything.
+const BEYOND = -10000.0
+
+// `hiding` holds the numbers of up to five stacks as digits, counted from 1 on each map.
+const STACK_DIGIT = 64
+
+// An arc of lightning: both ends in the picture, and when it struck.
+const TAIL_X = 0
+const TAIL_Y = 1
+const HEAD_X = 2
+const HEAD_Y = 3
+const STRUCK_AT = 4
+
+// A wreck: where something broke, how far that throws the shards, what it was made of, and
+// when.
+const WRECK_X = 0
+const WRECK_Y = 1
+const THROWN_X = 2
+const THROWN_Y = 3
+const MATERIAL = 4
+const BROKE_AT = 5
+
+// `bodies` holds one number for each pixel: how far down the picture the drone there stands,
+// and which one it is, so the drone in front has the highest. Numbers past those of the
+// drones stand for the looks of shards.
+const BODY_DRONES = 131072
+const BODY_DEPTHS = 16000.0
+
+/// What `bodies` holds for body `number` that stands `depth` down the picture.
+fn body_at(depth f32, number int) int
+    let share = clamp(depth / (ARENA_WIDTH + ARENA_HEIGHT), 0.0, 1.0)
+    ((share * BODY_DEPTHS) as int + 1) * BODY_DRONES + number
+
+/// The number of the body in `body`, which `body_at` made.
+fn body_number(body int) int
+    body % BODY_DRONES
+
+// Every drone in the picture is cut into tiles this many pixels wide, and a thread draws one
+// of them: one thread for a whole Brute would hold up the frame. An entry of `tiles` is the
+// drone's number and that of the tile. What is past the end of a full list is not drawn.
+const TILE = 12
+const TILES_EACH = 1024
+
+/// How many tiles lie beside each other in a drone `size` pixels wide.
+fn tiles_across(size f32) int
+    ceil(size) as int / TILE + 1

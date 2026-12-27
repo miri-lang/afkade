@@ -7,14 +7,6 @@
 use system.math
 use local.tuning
 
-/// A yes or no as a field of a buffer holds it: 1 for yes, 0 for no.
-fn flag(value bool) f32
-    1.0 if value else 0.0
-
-/// Whether a field that `flag` wrote says yes.
-fn is_set(field f32) bool
-    field > 0.5
-
 /// How many drones the arena holds at the end of `wave`, counted from 1.
 fn full_crowd(wave int) int
     CROWDS[min(max(wave, 1), WAVES) - 1]

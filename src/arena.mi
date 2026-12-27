@@ -35,6 +35,14 @@ fn cell_row(y f32) int
 fn cell_at(x f32, y f32) int
     cell_row(y) * CELLS_ACROSS + cell_column(x)
 
+/// Where the middle of `cell` is along x.
+fn cell_x(cell int) f32
+    ((cell % CELLS_ACROSS) as f32 + 0.5) * CELL_SIZE
+
+/// Where the middle of `cell` is along y.
+fn cell_y(cell int) f32
+    ((cell / CELLS_ACROSS) as f32 + 0.5) * CELL_SIZE
+
 /// The cell to the left of `cell`. The first cell of the grid is its own neighbour.
 fn cell_left(cell int) int
     max(cell - 1, 0)
@@ -59,3 +67,16 @@ fn on_screen(x f32, camera f32, zoom f32, size int) f32
 /// The place under a pixel: `on_screen` the other way round.
 fn in_arena(pixel f32, camera f32, zoom f32, size int) f32
     (pixel - size as f32 * 0.5) / zoom + camera
+
+/// Where the middle of `pixel` is, from the left of the screen.
+fn pixel_x(pixel int) f32
+    (pixel % SCREEN_WIDTH) as f32 + 0.5
+
+/// Where the middle of `pixel` is, from the top of the screen.
+fn pixel_y(pixel int) f32
+    (pixel / SCREEN_WIDTH) as f32 + 0.5
+
+/// Whether the place `x`, `y` is on the screen, or no more than `margin` pixels beside it.
+fn is_on_screen(x f32, y f32, margin f32) bool
+    let inside_x = x > -margin and x < SCREEN_WIDTH as f32 + margin
+    inside_x and y > -margin and y < SCREEN_HEIGHT as f32 + margin

@@ -78,6 +78,10 @@ const PLATFORM_ART_X = 1024
 const PLATFORM_TEXELS = 768
 const PLATFORM_ROWS = 432
 
+/// The place nearest to `place` in a row of `count`, which are counted from 0.
+fn clamped(place int, count int) int
+    min(max(place, 0), count - 1)
+
 /// How many times smaller than the full size the copy `level` of a sheet is.
 fn level_divisor(level int) int
     if level == 0: return 1
@@ -89,8 +93,8 @@ fn level_divisor(level int) int
 /// copy it is the nearest one.
 fn texel_at(sheet int, x int, y int, level int) int
     let divisor = level_divisor(level)
-    let column = min(max(x, 0), SHEET_WIDTH / divisor - 1)
-    let row = min(max(y, 0), SHEET_HEIGHT[sheet] / divisor - 1)
+    let column = clamped(x, SHEET_WIDTH / divisor)
+    let row = clamped(y, SHEET_HEIGHT[sheet] / divisor)
     if level == 0: return (SHEET_TOP[sheet] + row) * SHEET_WIDTH + column
     // The copies stand side by side: 0, 1024 and 1536 texels from the left.
     (SHEET_TOP[sheet] + SHEET_HEIGHT[sheet] + row) * SHEET_WIDTH + SHEET_WIDTH - SHEET_WIDTH * 2 / divisor + column
@@ -116,7 +120,7 @@ fn platform_texel(sheet int, x int, y int, level int) int
     let divisor = level_divisor(level)
     let across = PLATFORM_TEXELS / divisor
     let column = (x % across + across) % across
-    let row = min(max(y, 0), PLATFORM_ROWS / divisor - 1)
+    let row = clamped(y, PLATFORM_ROWS / divisor)
     let top = SHEET_TOP[sheet] + BEYOND_ART_Y[sheet]
     if level == 0: return (top + row) * SHEET_WIDTH + PLATFORM_ART_X + column
     // The copies stand side by side: 0, 384 and 576 texels from the left.
@@ -130,6 +134,28 @@ fn level_for(texels f32) int
     if texels < 6.4: return 2
     3
 
+/// Where a place on the full size of a sheet is in its copy `level`, from the middle of one
+/// texel to the middle of the next.
+fn in_copy(place f32, level int) f32
+    place / level_divisor(level) as f32 - 0.5
+
+// A place in the art lies between four texels, the corners 0 to 3. Mixed by their shares they
+// give a smooth picture.
+
+/// The column of the texel at `corner` of the place `x`.
+fn corner_x(corner int, x f32) int
+    floor(x) as int + corner % 2
+
+/// The row of the texel at `corner` of the place `y`.
+fn corner_y(corner int, y f32) int
+    floor(y) as int + corner / 2
+
+/// How much the texel at `corner` of the place `x`, `y` counts. The four add up to 1.
+fn corner_share(corner int, x f32, y f32) f32
+    let share_x = 1.0 - abs((corner % 2) as f32 - fract(x))
+    let share_y = 1.0 - abs((corner / 2) as f32 - fract(y))
+    share_x * share_y
+
 /// What one step of a channel adds to a texel: red, green, blue, alpha.
 fn channel_step(which int) u32
     if which == 0: return 1
@@ -140,3 +166,11 @@ fn channel_step(which int) u32
 /// One channel of a texel in 0..1.
 fn channel(texel u32, which int) f32
     (texel / channel_step(which) % 256) as f32 / 255.0
+
+/// Adds `share` of `texel` to a colour, and what it covers of what is behind it to `solid`.
+fn add_texel(red out f32, green out f32, blue out f32, solid out f32, texel u32, share f32)
+    let covered = channel(texel, 3) * share
+    red += channel(texel, 0) * covered
+    green += channel(texel, 1) * covered
+    blue += channel(texel, 2) * covered
+    solid += covered

@@ -114,3 +114,8 @@ fn a_mine_is_as_strong_as_the_discharge_that_left_it()
     assert_eq(mine_reach(0, 100.0), 0.0)
     assert(mine_reach(1, 100.0) > mine_reach(1, 50.0))
     assert(mine_reach(2, 100.0) > mine_reach(1, 100.0))
+
+@test
+fn the_left_edge_of_a_card_belongs_to_it()
+    assert_eq(card_under(card_left(1), CARD_TOP), 1)
+    assert_eq(card_under(card_left(1) - 1.0, CARD_TOP), NO_CARD)

@@ -23,6 +23,18 @@ fn chance(who int, draw int) f32
 fn any_angle(who int, draw int) f32
     chance(who, draw) * 2.0 * PI as f32
 
+// Points that turn by this angle, in radians, from one to the next fill a disc evenly.
+const GOLDEN_ANGLE = 2.39996
+
+/// How far along x spark `spark` of so many `sparks` flies, when together they fill a disc
+/// that `reach` wide from its middle.
+fn scattered_x(spark int, sparks int, reach f32) f32
+    cos(spark as f32 * GOLDEN_ANGLE) * sqrt((spark as f32 + 0.5) / sparks as f32) * reach
+
+/// `scattered_x` along y.
+fn scattered_y(spark int, sparks int, reach f32) f32
+    sin(spark as f32 * GOLDEN_ANGLE) * sqrt((spark as f32 + 0.5) / sparks as f32) * reach
+
 /// How far a drone moves from another `distance` away to keep its own space.
 fn elbow_room(distance f32) f32
     max(0.0, SEPARATION - distance) * PUSH

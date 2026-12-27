@@ -68,3 +68,12 @@ fn below_the_side_of_a_platform_there_is_nothing()
 @test
 fn a_ray_that_passes_beside_a_platform_misses_its_side()
     assert_eq(sunken(100.0 + lean(10.0), 5.0, 100.0, 100.0, 40.0), 0.0)
+
+@test
+fn a_wall_hides_only_what_is_behind_it()
+    assert(is_clear(50.0, 100.0, 100.0 + 50.0 * LIFT + 1.0))
+    assert(not is_clear(50.0, 100.0, 100.0 + 50.0 * LIFT - 1.0))
+
+@test
+fn the_floor_hides_nothing()
+    assert(is_clear(0.0, 100.0, 20.0))

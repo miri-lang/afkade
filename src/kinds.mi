@@ -22,6 +22,11 @@ const INSULATOR = 3
 const BRUTE = 4
 const KINDS = 5
 
+// A drone narrower than this many pixels shows only the bright spot of its art, which is here.
+const SPECK = 5.0
+const GLINT_X = 0.4
+const GLINT_Y = 0.3
+
 /// The kind of drone `who` in `wave`. A place in the swarm keeps its kind for as long
 /// as the wave lasts.
 fn kind_of(who int, wave int) int

@@ -40,6 +40,7 @@ the commit in `.miri-version`; CI does.
 | Path | What it holds |
 |---|---|
 | `src/afkade.mi` | The program: device buffers, seed kernels, the `gpu frame` block. |
+| `src/fields.mi` | What the numbers in those buffers mean: a name for each field. |
 | `src/<topic>.mi` | Functions the kernels call, one topic per file, imported with `use local.<topic>`. |
 | `src/<topic>_test.mi` | Their tests. |
 | `web/` | The page around the game. |
@@ -91,6 +92,10 @@ kernel or a function, not as a framework layer.
   reach it. Keep kernels thin around them.
 - Inside `gpu frame` every `forall` is one-dimensional: derive `x` and `y` from
   the index.
+- A kernel does one thing. What only one thread decides is a `forall i in 0..1` for each
+  topic: it changes `run_b` in place and finds what the topics above it decided.
+- A function that has several results, such as the three parts of a colour, gives them
+  through `out` parameters.
 - Device buffers hold 32-bit numbers. `bool` and 64-bit elements do not run on
   the web.
 - Every source file, in any language, opens with the two lines the others carry:

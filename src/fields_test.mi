@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) Viacheslav Shynkarenko
+
+use system.testing.{assert, assert_eq}
+use local.fields
+
+@test
+fn a_flag_says_what_was_put_into_it()
+    assert(is_set(flag(true)))
+    assert(not is_set(flag(false)))
+
+@test
+fn the_body_further_down_the_picture_is_in_front()
+    assert(body_at(900.0, 5) > body_at(800.0, 99999))
+
+@test
+fn a_body_keeps_its_number()
+    assert_eq(body_number(body_at(1234.0, 99999)), 99999)
+
+@test
+fn no_body_is_mistaken_for_an_empty_pixel()
+    assert(body_at(-50.0, 0) > 0)
+
+@test
+fn the_highest_body_fits_a_buffer_of_32_bits()
+    assert(body_at(100000.0, BODY_DRONES - 1) < 2147483647)

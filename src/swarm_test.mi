@@ -77,3 +77,16 @@ fn directions_go_all_the_way_around()
         lowest = min(lowest, any_angle(who, 1))
     assert(lowest >= 0.0 and lowest < 0.2)
     assert(highest > 6.0 and highest <= 6.29)
+
+@test
+fn scattered_sparks_stay_within_their_reach()
+    for spark in 0..64
+        let x = scattered_x(spark, 64, 50.0)
+        let y = scattered_y(spark, 64, 50.0)
+        assert(sqrt(x * x + y * y) <= 50.0)
+
+@test
+fn half_of_the_scattered_sparks_fly_past_the_middle()
+    let x = scattered_x(32, 64, 50.0)
+    let y = scattered_y(32, 64, 50.0)
+    assert(sqrt(x * x + y * y) > 25.0)

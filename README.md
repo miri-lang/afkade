@@ -55,9 +55,10 @@ gpu frame
 
     forall i in 0..DRONES
         let at = i * DRONE_FIELDS
+        let burn = drone_a[at + BURN]
+        let cell = cell_at(drone_a[at + X], drone_a[at + Y])
         next[i] = NOBODY as i32
-        if drone_a[at + BURN] >= 0.0
-            next[i] = atomic_exchange(first, cell_at(drone_a[at + X], drone_a[at + Y]), i as i32)
+        if burn >= 0.0: next[i] = atomic_exchange(first, cell, i as i32)
 ```
 
 `gpu var` puts an array in GPU memory. `gpu frame` runs its body on every

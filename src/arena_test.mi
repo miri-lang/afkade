@@ -45,3 +45,14 @@ fn no_neighbour_is_outside_the_grid()
     assert_eq(cell_above(5), 0)
     assert_eq(cell_right(last), last)
     assert_eq(cell_below(last - 5), last)
+
+@test
+fn the_middle_of_a_cell_is_in_that_cell()
+    let cell = 3 * CELLS_ACROSS + 7
+    assert_eq(cell_at(cell_x(cell), cell_y(cell)), cell)
+
+@test
+fn a_place_beside_the_screen_counts_up_to_the_margin()
+    assert(is_on_screen(-5.0, 100.0, 10.0))
+    assert(not is_on_screen(-15.0, 100.0, 10.0))
+    assert(not is_on_screen(100.0, SCREEN_HEIGHT as f32 + 15.0, 10.0))

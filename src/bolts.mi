@@ -49,6 +49,24 @@ fn bolt_bend(who int, share f32, crackle int) f32
         kinks *= 2
     bend * min(1.0, min(share, 1.0 - share) * 6.0)
 
+/// Turns a bolt into one of its twigs. A bolt is where it starts and how far it goes along
+/// both axes. The twig leaves it somewhere on its way, to one side, and points back, away
+/// from the edge of the chain. `who` and `crackle` are those of the bolt's `bolt_bend`, and
+/// `twig` tells its twigs apart.
+fn to_twig(start_x out f32, start_y out f32, along_x out f32, along_y out f32, who int, twig int, crackle int)
+    let chances = who + twig
+    let share = mix(0.1, 0.9, chance(chances, 1))
+    let bend = bolt_bend(who, share, crackle)
+    let side f32 = 1.0 if chance(chances, 3) < 0.5 else -1.0
+    let turn = mix(0.4, 1.2, chance(chances, 2)) * side
+    let length = mix(0.25, 0.6, chance(chances, 4))
+    start_x += along_x * share - along_y * bend
+    start_y += along_y * share + along_x * bend
+    let twig_x = (along_x * cos(turn) - along_y * sin(turn)) * length
+    let twig_y = (along_y * cos(turn) + along_x * sin(turn)) * length
+    along_x = -twig_x
+    along_y = -twig_y
+
 /// How bright a bolt is, `age` seconds after it struck: steady at first, then it
 /// dies away.
 fn bolt_light(age f32) f32

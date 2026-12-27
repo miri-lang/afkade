@@ -7,6 +7,7 @@
 // only rise.
 
 use system.math
+use local.kinds
 use local.light
 use local.swarm
 use local.threats
@@ -64,6 +65,15 @@ fn shard_look(material int, turn f32) int
 /// How bright the shade in a `shard_look` is.
 fn look_light(look int) f32
     mix(0.4, 1.5, (look % SHADES) as f32 / (SHADES - 1) as f32)
+
+/// The colour of the shard with this `look` on `map`, whose Mites have a colour of their own.
+fn shard_colour(look int, map int, red out f32, green out f32, blue out f32)
+    let material = look / SHADES
+    let of_mite = material == MITE
+    let light = look_light(look)
+    red = (MITE_RED[map] if of_mite else SHARD_RED[material]) * light
+    green = (MITE_GREEN[map] if of_mite else SHARD_GREEN[material]) * light
+    blue = (MITE_BLUE[map] if of_mite else SHARD_BLUE[material]) * light
 
 /// How high the ship is, as a part of its height in flight, `seconds` after it was
 /// destroyed.

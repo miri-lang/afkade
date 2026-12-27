@@ -64,3 +64,26 @@ fn a_folded_pattern_never_leaves_its_art()
 @test
 fn a_folded_pattern_turns_back_at_its_border()
     assert_eq(folded(500.0, 512.0), folded(524.0, 512.0))
+
+@test
+fn the_shares_of_four_corners_add_up_to_one()
+    var whole f32 = 0.0
+    for corner in 0..4
+        whole += corner_share(corner, 7.3, 2.8)
+    assert(abs(whole - 1.0) < 0.001)
+
+@test
+fn a_place_in_the_middle_of_a_texel_is_all_that_texel()
+    assert_eq(corner_share(0, 7.0, 2.0), 1.0)
+    assert_eq(corner_x(0, 7.0), 7)
+    assert_eq(corner_y(0, 2.0), 2)
+
+@test
+fn what_a_texel_lets_through_is_not_covered()
+    var red f32 = 0.0
+    var green f32 = 0.0
+    var blue f32 = 0.0
+    var solid f32 = 0.0
+    add_texel(red, green, blue, solid, 255 as u32, 1.0)
+    assert_eq(solid, 0.0)
+    assert_eq(red, 0.0)

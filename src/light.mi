@@ -35,6 +35,28 @@ fn grid_line(position f32, spacing f32, thickness f32) f32
 fn band(distance f32, radius f32, width f32, edge f32) f32
     clamp(1.0 - (abs(distance - radius) - width) / edge, 0.0, 1.0)
 
+/// Adds `light` of the colour `of_red`, `of_green`, `of_blue` to a colour.
+fn add_light(red out f32, green out f32, blue out f32, light f32, of_red f32, of_green f32, of_blue f32)
+    red += light * of_red
+    green += light * of_green
+    blue += light * of_blue
+
+/// Moves a colour toward another one: `share` 0 leaves it, 1 replaces it.
+fn tint(red out f32, green out f32, blue out f32, share f32, to_red f32, to_green f32, to_blue f32)
+    red = mix(red, to_red, share)
+    green = mix(green, to_green, share)
+    blue = mix(blue, to_blue, share)
+
+/// Leaves `share` of a colour.
+fn dim(red out f32, green out f32, blue out f32, share f32)
+    red *= share
+    green *= share
+    blue *= share
+
+/// How far around the middle a point beside it by `x`, `y` is, from 0 to 1.
+fn turn_at(x f32, y f32) f32
+    atan2(y, x) / (2.0 * PI as f32) + 0.5
+
 /// The share of a light that a soft halo leaves `distance` away along one axis, when it
 /// reaches `reach`: a bright middle in a wide, faint rim.
 fn halo(distance f32, reach f32) f32

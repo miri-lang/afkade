@@ -2,7 +2,9 @@
 // Copyright (c) Viacheslav Shynkarenko
 
 use system.math
-use system.testing.{assert}
+use system.testing.{assert, assert_eq}
+use local.maps
+use local.kinds
 use local.debris
 use local.swarm
 use local.tuning
@@ -101,3 +103,17 @@ fn no_spot_is_further_from_a_crack_than_a_slab_is_wide()
     for spot in 0..200
         let gap = from_crack(chance(spot, 1) * 900.0, chance(spot, 2) * 900.0)
         assert(gap >= 0.0 and gap < SLAB * 1.5)
+
+@test
+fn the_shards_of_a_mite_have_the_colour_of_the_map()
+    var red f32 = 0.0
+    var green f32 = 0.0
+    var blue f32 = 0.0
+    shard_colour(MITE * SHADES, YARD, red, green, blue)
+    let red_in_yard = red
+    shard_colour(MITE * SHADES, DUNES, red, green, blue)
+    assert(red != red_in_yard)
+    shard_colour(BRUTE * SHADES, YARD, red, green, blue)
+    let red_of_brute = red
+    shard_colour(BRUTE * SHADES, DUNES, red, green, blue)
+    assert_eq(red, red_of_brute)

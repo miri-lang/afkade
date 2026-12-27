@@ -3,35 +3,30 @@
 
 // Afkade in Miri: gather the swarm, then light it up.
 //
-// Everything here lives on the GPU. The kernels at the top level run once. The
-// ones in `gpu frame` run in order on every display frame:
+// Everything here lives on the GPU. The kernels at the top level run once. The ones in
+// `gpu frame` run in order on every display frame, in three parts:
 //
-//   1. run      one thread for each topic: the hands, the chain, the gun, the dangers, the
-//               charge, the harm, the end of a wave, the choices, the flight, the camera
-//   2. lay      once for each map: its walls, shadows and lamps
-//   3. clear    empty the grid and the picture's drone layers
-//   4. insert   put every living drone into the list of its grid cell, add up the
-//               light of the burning ones, and let a dying chain throw sparks
-//   5. ways     how far the player is from each cell, around the stacks
-//   6. swarm    move every drone, pass sparks on, count what the run needs
-//   7. glow     spread the light of the burning drones over the floor, and char it
-//   8. scene    paint the map: the floor, the stacks and the train, in their light
-//   9. splat    cut the drones into tiles, find the one in front for each pixel, and
-//               draw the burning ones as light
-//  10. wrecks   note what broke in this frame: drones, and what the ship, the gun and
-//               the Grounder leave
-//  11. shards   draw what flies off the wrecks
-//  12. arcs     note the arcs of lightning that ended at a drone lit in this frame
-//  13. bolts    draw the arcs, their twigs and the sparks that fly off them
-//  14. bloom    spread the light of the fire and the bolts softly over the picture
-//  15. paint    one thread per pixel: put drones, threats and the player on it
-//  16. panels   lay the meters, the logo, the ships to choose from or the cards over it
+//   The run      One thread for each topic decides what happens to the player: the hands, the
+//                chain, the gun, the dangers, the charge, the harm, the end of a wave, the
+//                choices, the flight and the camera.
+//   The swarm    A new map is laid out. The drones go into a grid, so each finds those near
+//                it, and every cell learns its way to the player. Then all of them move, pass
+//                sparks on, burn and break.
+//   The picture  Each thing is drawn into a layer: the map in its light, the drones, what
+//                breaks, the lightning, and the soft glow of the fire. Then every pixel puts
+//                the layers together, and adds the player, the signs and the panels.
 //
-// The game itself is flat. Heights exist only in the picture, from `scene` on.
+// The game itself is flat. Heights exist only in the picture.
 //
-// `run` and `drone` come in pairs. A frame reads `_a` and writes `_b`, and the
-// two trade places before the next frame. The page fills `settings` and
-// `art` before the first one, and reads `board`, nothing else.
+// The rules and the shapes are plain functions of numbers in the files beside this one, where
+// a test can reach them. A kernel reads its buffers, asks them, and writes what they say.
+//
+// `run` and `drone` come in pairs. A frame reads `_a` and writes `_b`, and the two trade
+// places before the next frame. `fields` names what they hold. The page fills `settings` and
+// `art` before the first frame, and reads `board`, nothing else.
+//
+// TODO: when kernels take structs and methods, make the run, a drone, a wreck and an arc types
+// of their own, and give each part of the frame a file.
 
 use system.collections.array
 use system.gpu.atomic
@@ -41,284 +36,69 @@ use local.art
 use local.bolts
 use local.debris
 use local.demo
+use local.fields
+use local.ground
 use local.kinds
 use local.light
 use local.maps
 use local.panels
 use local.run
 use local.ships
+use local.signs
 use local.swarm
 use local.threats
 use local.tuning
 use local.upgrades
 use local.view
 
-// These three size buffers.
-// TODO: move them to `tuning` and `arena` when the web build can size a buffer by
-// a constant from another file.
+// How many things there are, and how many numbers each of them takes in its buffer.
+// TODO: move these to the files that name the things when the web build can size a buffer by a
+// constant from another file.
+const RUN_FIELDS = 94
 const DRONES = 100000
+const DRONE_FIELDS = 8
+const TALLIES = 14
 const CELLS = 256 * 144
 const PIXELS = 1920 * 1080
-const ART_TEXELS = 2048 * 13312
-
 const CHANNELS = 4
-
-// The run itself.
-const PHASE = 0
-const CLOCK = 1
-const STEP = 2
-const TICK = 3
-const STARTING = 4
-const WAVE = 5
-const HELD = 6
-// The player.
-const PLAYER_X = 7
-const PLAYER_Y = 8
-const PLAYER_VX = 9
-const PLAYER_VY = 10
-const PLATES = 11
-const SAFE = 12
-const RAMMING = 13
-const CHARGE = 14
-// The discharge. `PULL` and `FIRED` are clocks, `SPARK` and `BLAST` how far the
-// player's spark and the mine's reach in this frame, `BEAM` where a tracer ends.
-const PULL = 15
-const FIRED = 16
-const SPARK = 17
-const BEAM_X = 18
-const BEAM_Y = 19
-const BLAST = 20
-const BLAST_X = 21
-const BLAST_Y = 22
-const MINED = 23
-const MINE_X = 24
-const MINE_Y = 25
-// The chain. `QUIET` is the time since a drone was lit.
-const CHAIN = 26
-const QUIET = 27
-const LEAPS = 28
-const LEAPING = 29
-const LONGEST = 30
-const SCORE = 31
-const FINALE_LIT = 32
-const BIGGEST = 33
-// The upgrades, the choices left, and what draws the cards.
-const LEVELS = 34
-const PICKS = 35
-const DRAW = 36
-// The gun.
-const GUN = 37
-const TARGET = 38
-const SHOT_X = 39
-const SHOT_Y = 40
-// The Grounder: the shots it can still take, and the reach of its burst.
-const GROUNDER = 41
-const GROUNDER_X = 42
-const GROUNDER_Y = 43
-const BURST = 44
-// The next column of Darters.
-const DART = 45
-const DARTING = 46
-const DART_X = 47
-const DART_Y = 48
-const DART_ANGLE = 49
-// The train.
-const TRAIN = 50
-const TRACK = 51
-// The picture. The camera's place is in it, not on the floor.
-const SLOW = 52
-const SHAKE = 53
-const WIDE = 54
-const ZOOM = 55
-const CAMERA_X = 56
-const CAMERA_Y = 57
-// Where this frame's chances start, and how much further on those of the next frame do.
-const LUCK = 58
-const CHANCES = 8
-// How far the last discharge reached, for its shock ring.
-const REACHED = 59
-// The seconds since the game was opened, without the pauses of slow motion.
-const TIME = 60
-// The ship, which way it faces, 1 while the player may choose another one, and the one
-// a press would choose.
-const SHIP = 61
-const FACING = 62
-const OFFERING = 63
-const POINTED = 64
-// 1 for a player who asked for less motion.
-const STILL = 65
-// How much a hit still shows, and how the picture says that a press would pay off now.
-const HURT = 66
-const PROMPT = 67
-const WITH_MOUSE = 1.0
-const WITH_FINGER = 2.0
-// 1 while somebody is at the machine, which the pointer tells. Without anybody it plays
-// by itself, or shows only the yard to those who asked for less motion.
-const AWAKE = 68
-// The map the run is on, and 1 in the frame that lays it out.
-const MAP = 69
-const LAYING = 70
-// The hot beam: its clock, its place and speed, and how far around it everything burns.
-const SWEEP = 71
-const HOT_X = 72
-const HOT_Y = 73
-const HOT_VX = 74
-const HOT_VY = 75
-const HOT = 76
-// The surge in the canals: its clock, the canal it takes, and 1 while lightning runs in it.
-const SURGE = 77
-const CANAL = 78
-const LIVE = 79
-// The coins this run has cost, and how many seconds are left to pay for another try.
-const COINS = 80
-const COUNT = 81
-// Whether the pointer was on the screen, for how long it has not moved, 1 while the machine
-// plays by itself, and how many such flights there were.
-const HOVERED = 82
-const IDLE = 83
-const DEMO = 84
-const FLIGHTS = 85
-// The hands in this frame: where they point, in pixels, 1 for a press that still counts, and
-// how long the frame is before any slow motion.
-const POINTER_X = 86
-const POINTER_Y = 87
-const PRESSED = 88
-const REAL_STEP = 89
-// 1 in the frame in which a wave opens, and in the one in which a discharge fires.
-const OPENING = 90
-const FIRING = 91
-// How many drones are close enough to charge the ship, and how many burn.
-const CROWD = 92
-const ALIGHT = 93
-const RUN_FIELDS = 94
-
-// The values of `PHASE`.
-const WAITING = 0.0
-const FLYING = 1.0
-const FINALE = 2.0
-const OVER = 3.0
-const CHOOSING = 4.0
-
-// The fields of one drone. `BURN` is the seconds since it was lit: 0 before
-// that, and `GONE` for a place in the swarm that is empty.
-const X = 0
-const Y = 1
-const VX = 2
-const VY = 3
-const BURN = 4
-// The root of its bolt, and the jumps from there: 0 where an arc ends. Before it is lit a
-// Brute keeps the seconds since its shell cracked in `ROOT_X`.
-const ROOT_X = 5
-const ROOT_Y = 6
-const JUMPS = 7
-const DRONE_FIELDS = 8
-const GONE = -1.0
-const JUST_LIT = 0.0001
-
-// What the swarm counts for the next frame's run.
-const TOUCHING = 0
-const NEAR = 1
-const BURNING = 2
-const LIT = 3
-const ALIVE = 4
-const NEAREST = 5
-// The tiles the drones in the picture are cut into.
-const TILED = 6
-// These are never reset.
-const STRUCK = 7
-const WRECKED = 8
-// How many drones of each kind broke where the player can see it.
-const BROKEN = 9
-const TALLIES = 14
-
-const NOBODY = -1
-const NOTHING_SIGHTED = 2147483647
-
-// A layer holds whole numbers, so light is counted in these parts of one.
-const LIGHT_PARTS = 1000.0
-
-// Fine enough for a mark that fades over many frames.
-const CHAR_PARTS = 100000.0
-
-// What `bodies` holds for a pixel: how far down the picture the drone stands, and its
-// number, so the drone in front has the highest. Numbers past those of the drones stand
-// for the looks of shards.
-const BODY_DRONES = 131072
-const BODY_DEPTHS = 16000.0
-// A drone narrower than this many pixels shows only the bright spot of its sprite.
-const SPECK = 5.0
-const GLINT_X = 0.4
-const GLINT_Y = 0.3
-
-// `hiding` holds the numbers of up to five stacks as digits, counted from 1 on each map.
-const STACK_DIGIT = 64
-
-// Every drone in the picture is cut into tiles this many pixels wide, and a thread
-// draws one of them: one thread for a whole Brute would hold up the frame. An entry
-// of the list is a drone's number and the number of its tile. What is past the end of
-// a full list is not drawn.
-const TILE = 12
+const ART_TEXELS = 2048 * 13312
 const TILES = 262144
-const TILES_EACH = 1024
-
-// The last arcs of lightning: both ends in the picture, and when it struck. Lengths
-// and times are whole numbers of these parts.
 const ARCS = 256
-const TAIL_X = 0
-const TAIL_Y = 1
-const HEAD_X = 2
-const HEAD_Y = 3
-const STRUCK_AT = 4
 const ARC_FIELDS = 5
-const LENGTH_PARTS = 16.0
-const TIME_PARTS = 1000.0
-// What is drawn for each arc: the bolt, its twigs, and the sparks that fly off.
+const WRECKS = 1024
+const WRECK_FIELDS = 6
+
+// What is drawn for each arc: the bolt, its twigs, and the sparks that fly off. Each of these
+// is drawn in pieces, side by side: one thread for a whole bolt would hold up the frame.
 const TWIGS = 3
 const STRANDS = 9
-// Each of these is drawn in pieces, side by side: one thread for a whole bolt would
-// hold up the frame.
 const PIECES = 16
-// TODO: write the product as the bound of the loop when a frame takes one.
-const ALL_PIECES = 256 * 9 * 16
+const ALL_PIECES = ARCS * STRANDS * PIECES
 
-// The last things that broke: where, how far that throws the shards, what it was made
-// of, and when. In the same parts as the arcs.
-const WRECKS = 1024
-const WRECK_X = 0
-const WRECK_Y = 1
-const THROWN_X = 2
-const THROWN_Y = 3
-const MATERIAL = 4
-const BROKE_AT = 5
-const WRECK_FIELDS = 6
 const SHARDS = 8
-// TODO: write the product as the bound of the loop when a frame takes one.
-const ALL_SHARDS = 1024 * 8
-// The threads that look after what the ship, the gun and the Grounder leave: the parts
-// of the ship first, then a puff of smoke, a hit on the Grounder, and its shell.
+const ALL_SHARDS = WRECKS * SHARDS
+
+// The threads that look after what the ship, the gun and the Grounder leave: one for each part
+// of the ship, then one for a puff of smoke, one for a hit on the Grounder, and those of its
+// shell.
 const SMOKING = SHIP_WRECKS
 const CHIPPED = SHIP_WRECKS + 1
-const SHELL = SHIP_WRECKS + 2
-// TODO: write the sum as the bound of the loop when a frame takes one.
-const REMAINS = 14 + 2 + 10
+const SHELL_WRECKS = 10
+const REMAINS = SHIP_WRECKS + 2 + SHELL_WRECKS
 const NOTHING = -1
+
+// What breaks or strikes this many pixels outside the screen still counts as seen.
+const SIGHT_MARGIN = 96.0
+
+// How many cells the light of the burning drones reaches.
+const GLOW_REACH = 5
 
 // The bloom has one spot for this many pixels along each side.
 const BLOOM_STEP = 6
 const BLOOM_ACROSS = 320
 const BLOOM_DOWN = 180
-const BLOOM_SPOTS = 320 * 180
+const BLOOM_SPOTS = BLOOM_ACROSS * BLOOM_DOWN
 const BLOOM_REACH = 14
-
-// Points that turn by this angle, in radians, from one to the next fill a disc evenly.
-const GOLDEN_ANGLE = 2.39996
-
-// The height `ground` holds for a pixel that shows what lies beyond the edge. So far down
-// it is behind everything.
-const BEYOND = -10000.0
-
-// How many cells the light of the burning drones reaches.
-const GLOW_REACH = 5
 
 gpu var run_a = Array<f32, RUN_FIELDS>()
 gpu var run_b = Array<f32, RUN_FIELDS>()
@@ -357,9 +137,12 @@ gpu var glow = Array<f32, CELLS>()
 // `CHAR_PARTS`.
 gpu var scorch = Array<Atomic<i32>, CELLS>()
 
+// The drones and shards in the picture: the body in front at each pixel, the light of what
+// burns there, and the tiles they are cut into.
 gpu var bodies = Array<Atomic<i32>, PIXELS>()
 gpu var embers = Array<Atomic<i32>, PIXELS>()
 gpu var tiles = Array<Atomic<i32>, TILES>()
+// The last arcs of lightning, and the last things that broke.
 gpu var arcs = Array<Atomic<i32>, ARCS * ARC_FIELDS>()
 gpu var wrecks = Array<Atomic<i32>, WRECKS * WRECK_FIELDS>()
 
@@ -367,9 +150,7 @@ gpu var wrecks = Array<Atomic<i32>, WRECKS * WRECK_FIELDS>()
 gpu var spots = Array<f32, BLOOM_SPOTS>()
 gpu var bloom_rows = Array<f32, BLOOM_SPOTS>()
 gpu var bloom = Array<f32, BLOOM_SPOTS>()
-// The finished picture, and the same with the panels over it, for the canvas.
-// TODO: let the panels change `paint` in place when a pass may update its own elements.
-gpu var scene = Array<f32, PIXELS * 3>()
+// The picture for the canvas.
 gpu var paint = Array<f32, PIXELS * CHANNELS>()
 
 // From the page, which fills it once, before the first frame: a number that makes
@@ -412,7 +193,7 @@ forall i in 0..1
     run_a[FACING] = 1.0
 
 gpu frame
-    // 1. Run. One thread for each of these topics. All of them change `run_b` in place, so
+    // The run. One thread for each of these topics. All of them change `run_b` in place, so
     // the order matters: a topic finds what those above it have decided. What `run_a` holds
     // is how the last frame ended.
     forall field in 0..RUN_FIELDS
@@ -550,22 +331,22 @@ gpu frame
                 run_b[DART_Y] = run_b[PLAYER_Y]
                 run_b[DART_ANGLE] = any_angle(1, run_b[LUCK] as int)
 
-    // The danger of the map. Until its warning begins it chooses its place by the player.
+    // The danger of the map. In the yard the train takes the rail nearest to the player.
     forall i in 0..1
         let wave = run_b[WAVE] as int
-        let map = map_of(wave)
-        let step = run_b[STEP]
-        let player_x = run_b[PLAYER_X]
-        let player_y = run_b[PLAYER_Y]
-        let flying = run_b[PHASE] == FLYING
-        if flying and map == YARD and wave >= TRAINS_FROM
-            // The train takes the nearest rail.
-            run_b[TRAIN] += step
+        if run_b[PHASE] == FLYING and map_of(wave) == YARD and wave >= TRAINS_FROM
+            run_b[TRAIN] += run_b[STEP]
             if train_front(run_b[TRAIN]) > ARENA_WIDTH + TRAIN_LENGTH: run_b[TRAIN] = head_start(wave)
             if not is_announced(run_b[TRAIN], TRAIN_EVERY, TRAIN_WARNING)
-                run_b[TRACK] = nearest_rail(player_y)
-        else if flying and map == DUNES
-            // The hot beam starts some way from the player, and then hunts.
+                run_b[TRACK] = nearest_rail(run_b[PLAYER_Y])
+
+    // In the dunes the hot beam starts some way from the player, and then hunts.
+    forall i in 0..1
+        let wave = run_b[WAVE] as int
+        if run_b[PHASE] == FLYING and map_of(wave) == DUNES
+            let step = run_b[STEP]
+            let player_x = run_b[PLAYER_X]
+            let player_y = run_b[PLAYER_Y]
             run_b[SWEEP] += step
             if run_b[SWEEP] > SWEEP_EVERY + SWEEP_SECONDS: run_b[SWEEP] = head_start(wave)
             if not is_announced(run_b[SWEEP], SWEEP_EVERY, SWEEP_WARNING)
@@ -582,13 +363,16 @@ gpu frame
                 run_b[HOT_VY] = eased(run_b[HOT_VY], aim_y, SWEEP_GRIP, step)
                 run_b[HOT_X] += run_b[HOT_VX] * step
                 run_b[HOT_Y] += run_b[HOT_VY] * step
-        else if flying and map == UNDERCITY
-            // The surge takes the nearest canal.
-            run_b[SURGE] += step
+        run_b[HOT] = sweep_reach(run_b[SWEEP])
+
+    // In the undercity a surge takes the canal nearest to the player.
+    forall i in 0..1
+        let wave = run_b[WAVE] as int
+        if run_b[PHASE] == FLYING and map_of(wave) == UNDERCITY
+            run_b[SURGE] += run_b[STEP]
             if run_b[SURGE] > SURGE_EVERY + SURGE_SECONDS: run_b[SURGE] = head_start(wave)
             if not is_announced(run_b[SURGE], SURGE_EVERY, SURGE_WARNING)
-                run_b[CANAL] = nearest_canal(player_x, player_y) as f32
-        run_b[HOT] = sweep_reach(run_b[SWEEP])
+                run_b[CANAL] = nearest_canal(run_b[PLAYER_X], run_b[PLAYER_Y]) as f32
         run_b[LIVE] = flag(run_b[SURGE] > SURGE_EVERY)
 
     // The charge, and the press that spends it. With Undertow the crowd is pulled in first.
@@ -870,8 +654,8 @@ gpu frame
     forall i in 0..1
         let phase = run_b[PHASE]
         let ship = ship_under(run_b[POINTER_X] / PIXELS_PER_POINT, run_b[POINTER_Y] / PIXELS_PER_POINT)
-        let has_results = phase == OVER and run_b[COUNT] == 0.0 and run_b[CHAIN] == 0.0 and run_b[CLOCK] > CURTAIN_SECONDS
-        let offering = phase == WAITING and is_set(run_b[AWAKE]) or has_results
+        let is_settled = run_b[COUNT] == 0.0 and run_b[CHAIN] == 0.0 and run_b[CLOCK] > CURTAIN_SECONDS
+        let offering = phase == WAITING and is_set(run_b[AWAKE]) or phase == OVER and is_settled
         let learning = phase == FLYING and run_b[WAVE] <= PROMPT_WAVES and not is_set(run_b[DEMO])
         let pays_off = run_b[CHARGE] >= 1.0 and run_b[CROWD] >= PROMPT_CROWD
         let hand f32 = WITH_FINGER if settings[FINGERS] == 1 else WITH_MOUSE
@@ -911,39 +695,36 @@ gpu frame
         board[26] = run_b[COUNT]
         board[27] = run_b[AWAKE]
 
-    // 2. Lay. A new map is laid out in one frame, and then stays.
+    // The swarm.
+
+    // A new map is laid out in one frame, and then stays.
     forall cell in 0..CELLS
-        let map = run_b[MAP] as int
-        let laying = run_b[LAYING] > 0.5
-        let x = ((cell % CELLS_ACROSS) as f32 + 0.5) * CELL_SIZE
-        let y = ((cell / CELLS_ACROSS) as f32 + 0.5) * CELL_SIZE
-        var shaded = false
-        var stacks = 0
-        // TODO: put the loops inside an `if` when that works in kernels.
-        let last_stack = FIRST_STACK[map + 1] if laying else 0
-        for stack in FIRST_STACK[map]..last_stack
-            if in_shadow(stack, x, y): shaded = true
-            if may_hide(stack, x, y): stacks = stacks * STACK_DIGIT + stack - FIRST_STACK[map] + 1
-        var red f32 = NIGHT_RED[map]
-        var green f32 = NIGHT_GREEN[map]
-        var blue f32 = NIGHT_BLUE[map]
-        let last_lamp = FIRST_LAMP[map + 1] if laying else 0
-        for lamp in FIRST_LAMP[map]..last_lamp
-            let lamp_x = (LAMP_COLUMN[lamp] as f32 + 0.5) * CELL_SIZE
-            let lamp_y = (LAMP_ROW[lamp] as f32 + 0.5) * CELL_SIZE
-            let light = falloff(apart(x, y, lamp_x, lamp_y), LAMP_REACH) * LAMP_POWER
-            red += light * lamp_red(LAMP_COLOUR[lamp])
-            green += light * lamp_green(LAMP_COLOUR[lamp])
-            blue += light * lamp_blue(LAMP_COLOUR[lamp])
-        if laying
+        if is_set(run_b[LAYING])
+            let map = run_b[MAP] as int
+            let x = cell_x(cell)
+            let y = cell_y(cell)
+            var shaded = false
+            var stacks = 0
+            for stack in FIRST_STACK[map]..FIRST_STACK[map + 1]
+                if in_shadow(stack, x, y): shaded = true
+                if may_hide(stack, x, y): stacks = stacks * STACK_DIGIT + stack - FIRST_STACK[map] + 1
+            var red f32 = NIGHT_RED[map]
+            var green f32 = NIGHT_GREEN[map]
+            var blue f32 = NIGHT_BLUE[map]
+            for lamp in FIRST_LAMP[map]..FIRST_LAMP[map + 1]
+                let lamp_x = (LAMP_COLUMN[lamp] as f32 + 0.5) * CELL_SIZE
+                let lamp_y = (LAMP_ROW[lamp] as f32 + 0.5) * CELL_SIZE
+                let light = falloff(apart(x, y, lamp_x, lamp_y), LAMP_REACH) * LAMP_POWER
+                let colour = LAMP_COLOUR[lamp]
+                add_light(red, green, blue, light, lamp_red(colour), lamp_green(colour), lamp_blue(colour))
             atomic_exchange(way, cell, (NO_WAY if is_taken(map, x, y) else 0) as i32)
             shadow[cell] = (1 if shaded else 0) as i32
+            hiding[cell] = stacks as i32
             lamps[cell * 3] = red
             lamps[cell * 3 + 1] = green
             lamps[cell * 3 + 2] = blue
-            hiding[cell] = stacks as i32
 
-    // 3. Clear.
+    // The grid and the layers of the picture start empty.
     forall i in 0..1
         atomic_exchange(tally, TILED, 0 as i32)
     forall cell in 0..CELLS
@@ -953,42 +734,46 @@ gpu frame
         atomic_exchange(bodies, pixel, 0 as i32)
         atomic_exchange(embers, pixel, 0 as i32)
 
-    // 4. Insert.
+    // Every living drone goes into the list of its cell, and a burning one adds its light.
+    forall i in 0..DRONES
+        let at = i * DRONE_FIELDS
+        let burn = drone_a[at + BURN]
+        let cell = cell_at(drone_a[at + X], drone_a[at + Y])
+        next[i] = NOBODY as i32
+        if burn >= 0.0: next[i] = atomic_exchange(first, cell, i as i32)
+        if burn > 0.0: atomic_add(burned, cell, ((1.0 - burn / BURN_SECONDS) * LIGHT_PARTS) as i32)
+
+    // The sparks that fly further than to the next drone. A cell remembers the frame in which
+    // one landed there.
     forall i in 0..DRONES
         let at = i * DRONE_FIELDS
         let x = drone_a[at + X]
         let y = drone_a[at + Y]
         let tick = run_b[TICK] as int
-        next[i] = NOBODY as i32
-        if drone_a[at + BURN] >= 0.0
-            next[i] = atomic_exchange(first, cell_at(x, y), i as i32)
-        if drone_a[at + BURN] > 0.0
-            atomic_add(burned, cell_at(x, y), ((1.0 - drone_a[at + BURN] / BURN_SECONDS) * LIGHT_PARTS) as i32)
-        // A Cell bursts right after it was lit: its sparks fill a disc around it.
-        let bursts = drone_a[at + BURN] == JUST_LIT and kind_of(i, run_b[WAVE] as int) == CELL
-        let pieces = BURST_THROWS if bursts else 0
-        for piece in 0..pieces
-            let angle = piece as f32 * GOLDEN_ANGLE
-            let distance = sqrt((piece as f32 + 0.5) / BURST_THROWS as f32) * BURST_REACH
-            atomic_exchange(landed, cell_at(x + cos(angle) * distance, y + sin(angle) * distance), tick as i32)
-        // Over water its sparks run along the canal.
-        let afloat = drone_a[at + BURN] == JUST_LIT and run_b[MAP] as int == UNDERCITY and from_water(x, y) < 0.0
-        let runs = WATER_THROWS if afloat else 0
-        for run in 0..runs
-            let angle = run as f32 * GOLDEN_ANGLE
-            let distance = sqrt((run as f32 + 0.5) / WATER_THROWS as f32) * WATER_REACH
-            let to_x = x + cos(angle) * distance
-            let to_y = y + sin(angle) * distance
-            if from_water(to_x, to_y) < 0.0: atomic_exchange(landed, cell_at(to_x, to_y), tick as i32)
-        // TODO: put the loop inside an `if` when that works in kernels.
-        let throws = LEAP_THROWS if run_b[LEAPING] > 0.5 and drone_a[at + BURN] > 0.0 else 0
-        for throw in 0..throws
-            let angle = chance(i, (tick + throw) * 2) * 2.0 * PI as f32
-            let distance = mix(LEAP_NEAREST, LEAP_FARTHEST, chance(i, (tick + throw) * 2 + 1))
-            atomic_exchange(landed, cell_at(x + cos(angle) * distance, y + sin(angle) * distance), tick as i32)
+        let was_lit = drone_a[at + BURN] == JUST_LIT
+        // A Cell bursts.
+        if was_lit and kind_of(i, run_b[WAVE] as int) == CELL
+            for spark in 0..BURST_THROWS
+                let to_x = x + scattered_x(spark, BURST_THROWS, BURST_REACH)
+                let to_y = y + scattered_y(spark, BURST_THROWS, BURST_REACH)
+                atomic_exchange(landed, cell_at(to_x, to_y), tick as i32)
+        // Over water the sparks of any drone run along the canal.
+        if was_lit and run_b[MAP] as int == UNDERCITY and from_water(x, y) < 0.0
+            for spark in 0..WATER_THROWS
+                let to_x = x + scattered_x(spark, WATER_THROWS, WATER_REACH)
+                let to_y = y + scattered_y(spark, WATER_THROWS, WATER_REACH)
+                if from_water(to_x, to_y) < 0.0: atomic_exchange(landed, cell_at(to_x, to_y), tick as i32)
+        // A dying chain leaps.
+        if is_set(run_b[LEAPING]) and drone_a[at + BURN] > 0.0
+            for spark in 0..LEAP_THROWS
+                let angle = any_angle(i, (tick + spark) * 2)
+                let distance = mix(LEAP_NEAREST, LEAP_FARTHEST, chance(i, (tick + spark) * 2 + 1))
+                let to = cell_at(x + cos(angle) * distance, y + sin(angle) * distance)
+                atomic_exchange(landed, to, tick as i32)
 
-    // 5. Ways. Each cell looks for the shortest way through the cells around it. The
-    // rounds of a few frames lead around any stack the swarm meets.
+    // How far the player is from each cell, around the stacks. A cell looks for the shortest
+    // way through the cells around it, and the rounds of a few frames lead around any stack
+    // the swarm meets.
     // TODO: name the number of rounds when a repeat takes a constant.
     for _round in 0..8
         forall cell in 0..CELLS
@@ -997,13 +782,14 @@ gpu frame
             var shortest = NO_WAY - 1
             for near_row in max(0, row - 1)..min(CELLS_DOWN, row + 2)
                 for near_column in max(0, column - 1)..min(CELLS_ACROSS, column + 2)
-                    let corner = near_row != row and near_column != column
+                    let is_corner = near_row != row and near_column != column
                     let through = way[near_row * CELLS_ACROSS + near_column] as int
-                    shortest = min(shortest, through + (CORNER_WAY if corner else STRAIGHT_WAY))
+                    shortest = min(shortest, through + (CORNER_WAY if is_corner else STRAIGHT_WAY))
             if cell == cell_at(run_b[PLAYER_X], run_b[PLAYER_Y]): shortest = 0
             if way[cell] as int != NO_WAY: atomic_exchange(way, cell, shortest as i32)
 
-    // 6. Swarm.
+    // Every drone looks around, moves, and is lit or breaks. What the run needs to know in the
+    // next frame it counts in `tally`.
     forall i in 0..DRONES
         let at = i * DRONE_FIELDS
         let phase = run_b[PHASE]
@@ -1012,80 +798,77 @@ gpu frame
         let player_x = run_b[PLAYER_X]
         let player_y = run_b[PLAYER_Y]
         let wave = run_b[WAVE] as int
+        let levels = run_b[LEVELS] as int
         // Around the title flies the crowd the page opened with.
         let wanted = if wave > 0
             wanted_drones(wave, run_b[CLOCK])
         else
             wanted_drones(TITLE_CROWD, WAVE_SECONDS)
-        let levels = run_b[LEVELS] as int
-        let gap = spark_gap(level(levels, LONG_ARC))
         let kind = kind_of(i, wave)
         let darter = kind == DARTER
-        var insulated = kind == INSULATOR
         var x = drone_a[at + X]
         var y = drone_a[at + Y]
         var vx = drone_a[at + VX]
         var vy = drone_a[at + VY]
         var burn = drone_a[at + BURN]
-
-        // Of all the drones that pass their spark on, the one closest to a root.
-        var fewest = SPENT
-        var parent_x = x
-        var parent_y = y
         var root_x = drone_a[at + ROOT_X]
         var root_y = drone_a[at + ROOT_Y]
         var jumps = drone_a[at + JUMPS] as int
 
-        var push_x = 0.0
-        var push_y = 0.0
+        // An unlit drone looks at those in the cells around it: how to keep apart from them,
+        // whether an Insulator shields it, and whether one passes its spark on. Of those that
+        // do, its bolt goes on from the one closest to a root.
         let column = cell_column(x)
         let row = cell_row(y)
-        var caught = landed[row * CELLS_ACROSS + column] as int == run_b[TICK] as int
-        // Only an unlit drone looks around. The others get no rows to walk.
-        // TODO: put the loops inside an `if` when that works in kernels. Today the
-        // threads that skip the loop also skip the code after the `if`.
-        let last_row = min(CELLS_DOWN, row + 2) if burn == 0.0 else 0
-        for near_row in max(0, row - 1)..last_row
-            for near_column in max(0, column - 1)..min(CELLS_ACROSS, column + 2)
-                var other = first[near_row * CELLS_ACROSS + near_column] as int
-                while other != NOBODY
-                    if other != i
-                        let theirs = other * DRONE_FIELDS
-                        let dx = x - drone_a[theirs + X]
-                        let dy = y - drone_a[theirs + Y]
-                        let distance = sqrt(dx * dx + dy * dy)
-                        let other_kind = kind_of(other, wave)
-                        if other_kind == INSULATOR and drone_a[theirs + BURN] == 0.0 and distance < SHIELD_REACH: insulated = true
-                        if other_kind != INSULATOR and passes_spark(drone_a[theirs + BURN], distance, gap)
-                            caught = true
-                            let theirs_ends = drone_a[theirs + JUMPS] == 0.0
-                            if drone_a[theirs + JUMPS] as int < fewest
-                                fewest = drone_a[theirs + JUMPS] as int
-                                parent_x = if theirs_ends
-                                    drone_a[theirs + X]
-                                else
-                                    drone_a[theirs + ROOT_X]
-                                parent_y = if theirs_ends
-                                    drone_a[theirs + Y]
-                                else
-                                    drone_a[theirs + ROOT_Y]
-                        let room = elbow_room(distance - kind_room(kind, other_kind)) / max(distance, 0.01)
-                        push_x += dx * room
-                        push_y += dy * room
-                    other = next[other] as int
+        let cell = row * CELLS_ACROSS + column
+        var push_x = 0.0
+        var push_y = 0.0
+        var insulated = kind == INSULATOR
+        var caught = landed[cell] as int == run_b[TICK] as int
+        var fewest = SPENT
+        var parent_x = x
+        var parent_y = y
+        if burn == 0.0
+            let gap = spark_gap(level(levels, LONG_ARC))
+            for near_row in max(0, row - 1)..min(CELLS_DOWN, row + 2)
+                for near_column in max(0, column - 1)..min(CELLS_ACROSS, column + 2)
+                    var other = first[near_row * CELLS_ACROSS + near_column] as int
+                    while other != NOBODY
+                        if other != i
+                            let theirs = other * DRONE_FIELDS
+                            let their_kind = kind_of(other, wave)
+                            let their_burn = drone_a[theirs + BURN]
+                            let their_jumps = drone_a[theirs + JUMPS] as int
+                            let dx = x - drone_a[theirs + X]
+                            let dy = y - drone_a[theirs + Y]
+                            let distance = sqrt(dx * dx + dy * dy)
+                            let room = elbow_room(distance - kind_room(kind, their_kind)) / max(distance, 0.01)
+                            push_x += dx * room
+                            push_y += dy * room
+                            if their_kind == INSULATOR
+                                if their_burn == 0.0 and distance < SHIELD_REACH: insulated = true
+                            else if passes_spark(their_burn, distance, gap)
+                                caught = true
+                                if their_jumps < fewest
+                                    // One that ended an arc is itself a root.
+                                    let is_root = their_jumps == 0
+                                    fewest = their_jumps
+                                    parent_x = drone_a[theirs + (X if is_root else ROOT_X)]
+                                    parent_y = drone_a[theirs + (Y if is_root else ROOT_Y)]
+                        other = next[other] as int
 
-        if run_b[STARTING] > 0.5
-            // A new run: a new swarm, with room around the player.
+        if is_set(run_b[STARTING])
+            // A new swarm, with room around the player.
             x = chance(i, draw) * ARENA_WIDTH
             y = chance(i, draw + 1) * ARENA_HEIGHT
             vx = 0.0
             vy = 0.0
+            root_x = 0.0
             let crowded = apart(x, y, player_x, player_y) < START_CLEARING
             let taken = way[cell_at(x, y)] as int == NO_WAY
             burn = GONE if darter or i >= wanted or crowded or taken else 0.0
-            root_x = 0.0
         else if burn == GONE and darter
-            if run_b[DARTING] > 0.5
+            if is_set(run_b[DARTING])
                 let ahead_x = cos(run_b[DART_ANGLE])
                 let ahead_y = sin(run_b[DART_ANGLE])
                 x = run_b[DART_X] - ahead_x * dart_runup(i) - ahead_y * dart_side(i)
@@ -1094,43 +877,39 @@ gpu frame
                 vy = ahead_y * DART_SPEED
                 burn = 0.0
         else if burn == GONE
+            // One that broke comes back somewhere around the player, out of sight.
             if phase == FLYING and i < wanted and chance(i, draw) < RETURN_RATE * step
-                let angle = chance(i, draw + 1) * 2.0 * PI as f32
+                let angle = any_angle(i, draw + 1)
                 let distance = mix(RETURN_NEAREST, RETURN_FARTHEST, chance(i, draw + 2))
                 x = player_x + cos(angle) * distance
                 y = player_y + sin(angle) * distance
                 vx = 0.0
                 vy = 0.0
+                root_x = 0.0
                 let inside = x >= 0.0 and x <= ARENA_WIDTH and y >= 0.0 and y <= ARENA_HEIGHT
                 if inside and way[cell_at(x, y)] as int != NO_WAY: burn = 0.0
-                root_x = 0.0
         else if burn > 0.0
             burn += step
             if burn > BURN_SECONDS: burn = GONE
         else
-            let dx = player_x - x
-            let dy = player_y - y
-            let distance = max(sqrt(dx * dx + dy * dy), 0.01)
-            let cell = row * CELLS_ACROSS + column
+            let distance = max(apart(x, y, player_x, player_y), 0.01)
             let here = way[cell] as int
-            let next_x = x + dx / distance * CELL_SIZE
-            let next_y = y + dy / distance * CELL_SIZE
-            let hidden = is_detour(here, distance) or way[cell_at(next_x, next_y)] as int == NO_WAY
 
             // Straight to the player, or around what stands between them.
-            var ahead_x = dx / distance
-            var ahead_y = dy / distance
+            var ahead_x = (player_x - x) / distance
+            var ahead_y = (player_y - y) / distance
+            let next_cell = cell_at(x + ahead_x * CELL_SIZE, y + ahead_y * CELL_SIZE)
+            let hidden = is_detour(here, distance) or way[next_cell] as int == NO_WAY
             if hidden
-                let way_x = downhill(way[max(cell - 1, 0)] as int, here, way[min(cell + 1, CELLS - 1)] as int)
-                let way_y = downhill(way[max(cell - CELLS_ACROSS, 0)] as int, here, way[min(cell + CELLS_ACROSS, CELLS - 1)] as int)
+                let way_x = downhill(way[cell_left(cell)] as int, here, way[cell_right(cell)] as int)
+                let way_y = downhill(way[cell_above(cell)] as int, here, way[cell_below(cell)] as int)
                 let length = max(apart(0.0, 0.0, way_x, way_y), 0.01)
                 ahead_x = way_x / length
                 ahead_y = way_y / length
-            let pulled = run_b[PULL] > 0.0 and distance < undertow_radius(level(levels, UNDERTOW))
 
             // Far away a Mite drifts in circles of its own. Once it notices the player it
-            // gives chase, and a hit on the player throws it back. A Darter never
-            // turns.
+            // gives chase, and a hit on the player throws it back. A Darter never turns.
+            let pulled = run_b[PULL] > 0.0 and distance < undertow_radius(level(levels, UNDERTOW))
             let temper = chance(i, 2)
             let heading = temper * 2.0 * PI as f32 + run_b[TICK] * DRIFT_TURN
             var aim_x = cos(heading) * DRIFT_SPEED
@@ -1155,30 +934,34 @@ gpu frame
             if darter and phase != FINALE
                 x += vx * step
                 y += vy * step
-                if has_flown(x, y, vx, vy, run_b[DART_X], run_b[DART_Y]) or way[cell_at(x, y)] as int == NO_WAY: burn = GONE
+                let flown = has_flown(x, y, vx, vy, run_b[DART_X], run_b[DART_Y])
+                if flown or way[cell_at(x, y)] as int == NO_WAY: burn = GONE
             else if pulled or phase != FINALE
                 // One axis at a time, so a drone at a wall slides along it.
-                let to_x = clamp(x + vx * step + clamp(push_x, -LONGEST_PUSH, LONGEST_PUSH), 0.0, ARENA_WIDTH)
-                let to_y = clamp(y + vy * step + clamp(push_y, -LONGEST_PUSH, LONGEST_PUSH), 0.0, ARENA_HEIGHT)
+                let pushed_x = x + vx * step + clamp(push_x, -LONGEST_PUSH, LONGEST_PUSH)
+                let pushed_y = y + vy * step + clamp(push_y, -LONGEST_PUSH, LONGEST_PUSH)
+                let to_x = clamp(pushed_x, 0.0, ARENA_WIDTH)
+                let to_y = clamp(pushed_y, 0.0, ARENA_HEIGHT)
                 if way[cell_at(to_x, y)] as int != NO_WAY: x = to_x
                 if way[cell_at(x, to_y)] as int != NO_WAY: y = to_y
 
-            // What lights a drone: another one, unless the Grounder's ring is around
-            // it; the player's spark, the mine, a tracer, or the line a tracer draws
-            // to the mine; and the ring itself, when it bursts.
+            // What lights a drone. Another drone, unless something shields it.
             let from_grounder = apart(x, y, run_b[GROUNDER_X], run_b[GROUNDER_Y])
-            let shielded = run_b[GROUNDER] > 0.0 and from_grounder < grounder_ring(wave)
-            let tracing = run_b[SPARK] > 0.0 and level(levels, TRACER) > 0
-            let from_tracer = from_line(x, y, player_x, player_y, run_b[BEAM_X], run_b[BEAM_Y])
-            let from_wire = from_line(x, y, player_x, player_y, run_b[BLAST_X], run_b[BLAST_Y])
-            if shielded or insulated: caught = false
-            if distance < run_b[SPARK]: caught = true
-            if apart(x, y, run_b[BLAST_X], run_b[BLAST_Y]) < run_b[BLAST]: caught = true
-            if tracing and from_tracer < TRACER_HALF_WIDTH: caught = true
-            if tracing and run_b[BLAST] > 0.0 and from_wire < TRACER_HALF_WIDTH: caught = true
-            if from_grounder < run_b[BURST]: caught = true
-            if apart(x, y, run_b[HOT_X], run_b[HOT_Y]) < run_b[HOT]: caught = true
-            if run_b[LIVE] > 0.5 and canal_gap(run_b[CANAL] as int, x, y) < 0.0: caught = true
+            let in_ring = run_b[GROUNDER] > 0.0 and from_grounder < grounder_ring(wave)
+            if in_ring or insulated: caught = false
+            // The player's spark, the mine, a tracer, and the line it draws to the mine.
+            let by_player = distance < run_b[SPARK]
+            let by_mine = apart(x, y, run_b[BLAST_X], run_b[BLAST_Y]) < run_b[BLAST]
+            if by_player or by_mine: caught = true
+            if run_b[SPARK] > 0.0 and level(levels, TRACER) > 0
+                let from_tracer = from_line(x, y, player_x, player_y, run_b[BEAM_X], run_b[BEAM_Y])
+                let from_wire = from_line(x, y, player_x, player_y, run_b[BLAST_X], run_b[BLAST_Y])
+                if from_tracer < TRACER_HALF_WIDTH: caught = true
+                if run_b[BLAST] > 0.0 and from_wire < TRACER_HALF_WIDTH: caught = true
+            // The Grounder's ring when it bursts, the hot beam, and the surge.
+            let by_beam = apart(x, y, run_b[HOT_X], run_b[HOT_Y]) < run_b[HOT]
+            let by_surge = is_set(run_b[LIVE]) and canal_gap(run_b[CANAL] as int, x, y) < 0.0
+            if from_grounder < run_b[BURST] or by_beam or by_surge: caught = true
             if kind == BRUTE
                 // The first spark cracks the shell.
                 if root_x > 0.0: root_x += step
@@ -1187,6 +970,7 @@ gpu frame
             if caught and burn == 0.0
                 burn = JUST_LIT
                 atomic_add(tally, LIT, kind_worth(kind) as i32)
+                // It takes a bolt further, ends an arc of it, or begins a new one.
                 let shortest = arc_jumps(run_b[WIDE])
                 let luck = chance(i, draw + 3)
                 root_x = parent_x
@@ -1197,22 +981,24 @@ gpu frame
                     root_y = y
                     jumps = 0
                 if jumps >= shortest and jumps < SPENT and luck < ARC_SHARE: jumps = 0
-                if distance < run_b[SPARK]
+                if by_player
                     root_x = player_x
                     root_y = player_y
                     jumps = 0 if luck < FIRST_ARCS else 1
 
             if phase == FLYING
-                // A drone breaks on the hull, and hurts it unless the player is safe.
-                if distance < TOUCH_RADIUS + (BRUTE_HULL if kind == BRUTE else 0.0) and run_b[SAFE] <= 0.0
+                // It breaks on the hull, and hurts it unless the player is safe.
+                let touch = TOUCH_RADIUS + (BRUTE_HULL if kind == BRUTE else 0.0)
+                if distance < touch and run_b[SAFE] <= 0.0
                     burn = GONE
                     atomic_add(tally, TOUCHING, kind_weight(kind) as i32)
                 if distance < CHARGE_RADIUS: atomic_add(tally, NEAR, 1 as i32)
-                // An Insulator is the gun's first choice.
+                // The gun takes the nearest one, but an Insulator before others.
                 let seems = distance * (0.4 if kind == INSULATOR else 1.0)
-                if distance < GUN_RANGE and is_target(kind) and not hidden: atomic_min(tally, NEAREST, sighting(seems, i) as i32)
-                if i == run_b[TARGET] as int: burn = GONE
-                if under_train(x, y, run_b[TRAIN], run_b[TRACK]): burn = GONE
+                if distance < GUN_RANGE and is_target(kind) and not hidden
+                    atomic_min(tally, NEAREST, sighting(seems, i) as i32)
+                let is_shot = i == run_b[TARGET] as int
+                if is_shot or under_train(x, y, run_b[TRAIN], run_b[TRACK]): burn = GONE
 
         if burn > 0.0: atomic_add(tally, BURNING, 1 as i32)
         if burn != GONE: atomic_add(tally, ALIVE, 1 as i32)
@@ -1225,443 +1011,409 @@ gpu frame
         drone_b[at + ROOT_Y] = root_y
         drone_b[at + JUMPS] = jumps as f32
 
-    // 7. Glow. First along x, then along y.
+    // The map in the picture. From here on things have heights.
+
+    // The light of the burning drones spreads over the floor: along x, then along y. The hot
+    // beam adds its own.
     forall cell in 0..CELLS
         let column = cell % CELLS_ACROSS
         var light = 0.0
         for near in max(0, column - GLOW_REACH)..min(CELLS_ACROSS, column + GLOW_REACH + 1)
-            light += burned[cell - column + near] as f32 / LIGHT_PARTS * falloff(abs(near - column) as f32, GLOW_REACH as f32 + 1.0)
+            let share = falloff(abs(near - column) as f32, GLOW_REACH as f32 + 1.0)
+            light += burned[cell - column + near] as f32 / LIGHT_PARTS * share
         spread[cell] = light
     forall cell in 0..CELLS
         let row = cell / CELLS_ACROSS
-        var light = 0.0
+        let from_beam = apart(cell_x(cell), cell_y(cell), run_b[HOT_X], run_b[HOT_Y])
+        var light = falloff(from_beam, max(run_b[HOT] * 4.0, 1.0)) * BEAM_HEAT
         for near in max(0, row - GLOW_REACH)..min(CELLS_DOWN, row + GLOW_REACH + 1)
-            light += spread[cell + (near - row) * CELLS_ACROSS] * falloff(abs(near - row) as f32, GLOW_REACH as f32 + 1.0)
-        glow[cell] = light + falloff(apart(((cell % CELLS_ACROSS) as f32 + 0.5) * CELL_SIZE, ((cell / CELLS_ACROSS) as f32 + 0.5) * CELL_SIZE, run_b[HOT_X], run_b[HOT_Y]), max(run_b[HOT] * 4.0, 1.0)) * BEAM_HEAT
-    // What burned leaves the floor black for a while.
-    forall cell in 0..CELLS
-        let charred = charred_on(scorch[cell] as f32 / CHAR_PARTS, burned[cell] as f32 / LIGHT_PARTS + falloff(apart(((cell % CELLS_ACROSS) as f32 + 0.5) * CELL_SIZE, ((cell / CELLS_ACROSS) as f32 + 0.5) * CELL_SIZE, run_b[HOT_X], run_b[HOT_Y]), max(run_b[HOT] * 1.5, 1.0)) * 8.0, run_b[STEP])
-        // A new run starts on a clean floor.
-        let clean = run_b[STARTING] > 0.5
-        // Water does not char. It shows where a spark ran, and the canal a surge will take.
-        let x = ((cell % CELLS_ACROSS) as f32 + 0.5) * CELL_SIZE
-        let y = ((cell / CELLS_ACROSS) as f32 + 0.5) * CELL_SIZE
-        let wet = run_b[MAP] as int == UNDERCITY and from_water(x, y) < 0.0
-        let taken = run_b[SURGE] > SURGE_EVERY - SURGE_WARNING and canal_gap(run_b[CANAL] as int, x, y) < 0.0
-        var charge = max(scorch[cell] as f32 / CHAR_PARTS - run_b[STEP] / LIVE_SECONDS, 0.0)
-        if taken: charge = max(charge, 0.25 + 0.2 * cos(run_b[SURGE] * 14.0))
-        if landed[cell] as int == run_b[TICK] as int or taken and run_b[LIVE] > 0.5: charge = 1.0
-        let held = (charge if wet else charred) as f32
-        atomic_exchange(scorch, cell, (0.0 if clean else held * CHAR_PARTS) as i32)
+            let share = falloff(abs(near - row) as f32, GLOW_REACH as f32 + 1.0)
+            light += spread[cell + (near - row) * CELLS_ACROSS] * share
+        glow[cell] = light
 
-    // 8. Scene. The stacks in `hiding` are the only ones that can stand in front.
+    // What burned leaves the floor black for a while. Water does not char: it shows where a
+    // spark ran, and the canal a surge will take.
+    forall cell in 0..CELLS
+        let x = cell_x(cell)
+        let y = cell_y(cell)
+        let before = scorch[cell] as f32 / CHAR_PARTS
+        var mark = 0.0
+        if run_b[MAP] as int == UNDERCITY and from_water(x, y) < 0.0
+            let in_canal = canal_gap(run_b[CANAL] as int, x, y) < 0.0
+            let announced = is_announced(run_b[SURGE], SURGE_EVERY, SURGE_WARNING)
+            let struck = landed[cell] as int == run_b[TICK] as int
+            mark = max(before - run_b[STEP] / LIVE_SECONDS, 0.0)
+            if in_canal and announced: mark = max(mark, 0.25 + 0.2 * cos(run_b[SURGE] * 14.0))
+            if struck or in_canal and is_set(run_b[LIVE]): mark = 1.0
+        else
+            let from_beam = apart(x, y, run_b[HOT_X], run_b[HOT_Y])
+            let beam = falloff(from_beam, max(run_b[HOT] * 1.5, 1.0)) * 8.0
+            mark = charred_on(before, burned[cell] as f32 / LIGHT_PARTS + beam, run_b[STEP])
+        // A new run starts on a clean floor.
+        if is_set(run_b[STARTING]): mark = 0.0
+        atomic_exchange(scorch, cell, (mark * CHAR_PARTS) as i32)
+
+    // The map: at each pixel the floor, a stack or the train, in its light.
     forall pixel in 0..PIXELS
+        let base = pixel * CHANNELS
+        let map = run_b[MAP] as int
         let zoom = run_b[ZOOM]
-        let right = in_arena((pixel % SCREEN_WIDTH) as f32 + 0.5, run_b[CAMERA_X], zoom, SCREEN_WIDTH)
-        let below = in_arena((pixel / SCREEN_WIDTH) as f32 + 0.5, run_b[CAMERA_Y], zoom, SCREEN_HEIGHT)
+        let right = in_arena(pixel_x(pixel), run_b[CAMERA_X], zoom, SCREEN_WIDTH)
+        let below = in_arena(pixel_y(pixel), run_b[CAMERA_Y], zoom, SCREEN_HEIGHT)
         let floor_at_x = floor_x(right, below)
         let floor_at_y = floor_y(right, below)
         let front = train_front(run_b[TRAIN])
         let track = run_b[TRACK]
-        let map = run_b[MAP] as int
+
+        // What hides the most of the floor there is in front.
         var high = 0.0
         var owner = NOBODY
         var side = ROOF
         var stacks = hiding[cell_at(floor_at_x, floor_at_y)] as int
         while stacks > 0
             let stack = FIRST_STACK[map] + stacks % STACK_DIGIT - 1
-            let left = STACK_COLUMN[stack] as f32 * CELL_SIZE
-            let top = STACK_ROW[stack] as f32 * CELL_SIZE
-            let end_x = left + STACK_COLUMNS[stack] as f32 * CELL_SIZE
-            let end_y = top + STACK_ROWS[stack] as f32 * CELL_SIZE
-            let roof = roof_height(stack, floor_at_y)
-            let seen = seen_height(floor_at_x, floor_at_y, left, end_x, top, end_y, roof)
+            let seen = seen_stack(stack, floor_at_x, floor_at_y)
             if seen > high
                 high = seen
                 owner = stack
-                side = face(floor_at_x, seen, end_x, roof)
+                side = stack_face(stack, floor_at_x, floor_at_y, seen)
             stacks = stacks / STACK_DIGIT
         if front > 0.0
-            let seen = seen_height(floor_at_x, floor_at_y, front - TRAIN_LENGTH, front, track - TRAIN_HALF_WIDTH, track + TRAIN_HALF_WIDTH, TRAIN_HEIGHT)
+            let seen = seen_train(floor_at_x, floor_at_y, front, track)
             if seen > high
                 high = seen
                 owner = STACKS
                 side = face(floor_at_x, seen, front, TRAIN_HEIGHT)
         let x = floor_at_x + lean(high)
         let y = floor_at_y + lean(high)
+        let on_floor = owner == NOBODY
         let from_edge = min(min(x, y), min(ARENA_WIDTH - x, ARENA_HEIGHT - y))
-        let outside = high == 0.0 and from_edge < 0.0
 
-        // Where the art for this point lies in the atlas.
-        var art_x = 0.0
-        var art_y = 0.0
-        var light = 1.0
-        var wet = false
-        if owner == NOBODY
-            let section = floor(x / SECTION) as int + floor(y / SECTION) as int * 8
-            let which = (chance(section, 5) * SECTIONS[map] as f32) as int
-            let from_rail = y - nearest_rail(y)
-            art_x = fract(x / SECTION)
-            art_y = fract(y / SECTION)
-            if chance(section, 6) < 0.5: art_x = 1.0 - art_x
-            if chance(section, 7) < 0.5: art_y = 1.0 - art_y
-            // Away from its border, so no texel of the art beside it shows.
-            let inset = level_divisor(level_for(TEXELS_PER_UNIT / zoom)) as f32 * 0.5 / SECTION_TEXELS as f32
-            art_x = (clamp(art_x, inset, 1.0 - inset) + (which % 2) as f32) * SECTION_TEXELS as f32
-            art_y = (clamp(art_y, inset, 1.0 - inset) + (which / 2) as f32) * SECTION_TEXELS as f32
-            if map == YARD and abs(from_rail) < TRAIN_HALF_WIDTH
-                art_x = RAIL_ART_X as f32 + fract(x / CONTAINER_LENGTH) * LONG_TEXELS as f32
-                art_y = RAIL_ART_Y as f32 + (from_rail + TRAIN_HALF_WIDTH) * TEXELS_PER_UNIT
-            if map == UNDERCITY
-                // Curb, quay and water. Water lies lower, so the wall behind it shows.
-                let shore = from_water(x, y)
-                let low_x = x - lean(CANAL_DEPTH)
-                let low_y = y - lean(CANAL_DEPTH)
-                wet = shore < 0.0 and from_water(low_x, low_y) < 0.0
-                if wet
-                    let sway = sin(run_b[TIME] * 1.3 + (low_x + low_y) * 0.02) * 5.0
-                    art_x = WATER_ART_X as f32 + folded((low_x + sway) * TEXELS_PER_UNIT, WATER_TEXELS as f32)
-                    art_y = BOX_ART_Y[map] as f32 + folded((low_y + run_b[TIME] * FLOW) * TEXELS_PER_UNIT, WATER_TEXELS as f32)
-                else if shore < CURB
-                    let across = if shore < 0.0
-                        -shore / lean(CANAL_DEPTH) * QUAY_ROWS as f32
-                    else
-                        QUAY_ROWS as f32 + shore / CURB * CURB_ROWS as f32
-                    art_x = QUAY_ART_X as f32 + folded((x + y) * TEXELS_PER_UNIT, QUAY_TEXELS as f32)
-                    art_y = BOX_ART_Y[map] as f32 + across
-                    light = 0.8 if shore < 0.0 else 1.5
-            if shadow[cell_at(x, y)] == 1: light *= SHADE
-            // Stripes warn of the edge of the yard.
-            if map == YARD and from_edge < EDGE_STRIPE: light *= 1.7 if fract((x + y) / (EDGE_STRIPE * 2.0)) < 0.5 else 0.3
-        else
-            // Containers lie along the longer side of their stack.
-            var left = front - TRAIN_LENGTH
-            var top = track - TRAIN_HALF_WIDTH
-            var wide = TRAIN_HALF_WIDTH * 2.0
-            var tall f32 = TRAIN_HEIGHT
-            var lengthwise = true
-            if owner < STACKS
-                left = STACK_COLUMN[min(owner, STACKS - 1)] as f32 * CELL_SIZE
-                top = STACK_ROW[min(owner, STACKS - 1)] as f32 * CELL_SIZE
-                wide = CONTAINER_WIDTH
-                tall = CONTAINER_HEIGHT
-                lengthwise = STACK_COLUMNS[min(owner, STACKS - 1)] >= STACK_ROWS[min(owner, STACKS - 1)]
-            let along = (x - left if lengthwise else y - top) / CONTAINER_LENGTH
-            let across = (y - top if lengthwise else x - left) / wide
-            let tier = floor(high / tall - 0.01)
-            let number = floor(along - 0.001) as int * 8 + floor(across - 0.001) as int
-            let paint_job = (chance(owner * 64 + number, tier as int) * CONTAINERS as f32) as int
-            let up = 1.0 - (high / tall - tier)
-            let mirrored = side == WALL_X
-            let box_row = BOX_ART_Y[map] as f32
-            if is_mirror(min(owner, STACKS - 1)) and owner < STACKS
-                let bright = if chance(owner, floor((x - left) / MIRROR_WIDTH - 0.001) as int) < BRIGHT_MIRRORS
-                    1.0
-                else
-                    0.0
-                art_x = MIRROR_ART_X as f32 + (fract((x - left) / MIRROR_WIDTH) as f32 + bright) * MIRROR_ACROSS as f32
-                art_y = box_row + (y - top) / (STACK_ROWS[min(owner, STACKS - 1)] as f32 * CELL_SIZE) * MIRROR_DOWN as f32
-                if side != ROOF
-                    art_x = MIRROR_ART_X as f32 + fract((y - top if side == WALL_X else x - left) / CONTAINER_LENGTH) * LONG_TEXELS as f32
-                    art_y = box_row + MIRROR_DOWN as f32 + (1.0 - high / MIRROR_HEIGHT as f32) * HIGH_TEXELS as f32
-            else if side == ROOF
-                art_x = (fract(along) + (paint_job % 2) as f32) * LONG_TEXELS as f32
-                art_y = box_row + ROOF_ART_Y as f32 + (fract(across) as f32 + (paint_job / 2) as f32) * WIDE_TEXELS as f32
-            else if mirrored != lengthwise
-                let share = 1.0 - fract(along) if mirrored else fract(along)
-                art_x = (share + (paint_job % 2) as f32) * LONG_TEXELS as f32
-                art_y = box_row + (up + (paint_job / 2) as f32) * HIGH_TEXELS as f32
-            else
-                let share = 1.0 - fract(across) if mirrored else fract(across)
-                art_x = DOOR_ART_X as f32 + (share as f32 + (paint_job % 2) as f32) * WIDE_TEXELS as f32
-                art_y = box_row + (up + (paint_job / 2) as f32) * HIGH_TEXELS as f32
-            if side == WALL_X: light = WALL_X_LIGHT
-            if side == WALL_Y: light = WALL_Y_LIGHT
-
-        // Beyond the edge is the side of the ground, or the land far below.
-        let sunk = sunken(floor_at_x, floor_at_y, ARENA_WIDTH, ARENA_HEIGHT, PLATFORM_DEPTH)
-        let on_side = outside and sunk > 0.0
-        let on_wall_x = floor_at_x - ARENA_WIDTH > floor_at_y - ARENA_HEIGHT
-        let side_copy = level_for(PLATFORM_TEXELS as f32 / PLATFORM_LENGTH / zoom)
-        if outside
-            art_x = (pixel % SCREEN_WIDTH - SCREEN_WIDTH / 2) as f32 * CITY_SCALE + run_b[CAMERA_X] * CITY_DRIFT
-            art_y = (pixel / SCREEN_WIDTH - SCREEN_HEIGHT / 2) as f32 * CITY_SCALE + run_b[CAMERA_Y] * CITY_DRIFT
-        if on_side
-            let along = (floor_at_y if on_wall_x else floor_at_x) - lean(sunk)
-            art_x = along / PLATFORM_LENGTH * PLATFORM_TEXELS as f32
-            art_y = sunk / PLATFORM_DEPTH * PLATFORM_ROWS as f32
-
-        // The four texels around it, in the copy of the atlas that fits the zoom, and
-        // the light of the four cells around the point, just outside a wall.
-        var copy = level_for(TEXELS_PER_UNIT / zoom)
-        if outside: copy = 0
-        if on_side: copy = side_copy
-        let texel_x = art_x / level_divisor(copy) as f32 - 0.5
-        let texel_y = art_y / level_divisor(copy) as f32 - 0.5
-        var lit_x = x / CELL_SIZE - 0.5
-        var lit_y = y / CELL_SIZE - 0.5
-        if side == WALL_X: lit_x += 0.5
-        if side == WALL_Y: lit_y += 0.5
-        var red = 0.0
-        var green = 0.0
-        var blue = 0.0
-        var lamp_r = 0.0
-        var lamp_g = 0.0
-        var lamp_b = 0.0
-        var fire = 0.0
-        var burnt = 0.0
-        for corner in 0..4
-            let step_x = (corner % 2) as f32
-            let step_y = (corner / 2) as f32
-            let share = (1.0 - abs(step_x - fract(texel_x))) * (1.0 - abs(step_y - fract(texel_y)))
-            let column = (floor(texel_x) + step_x) as int
-            let row = (floor(texel_y) + step_y) as int
-            var place = texel_at(map, column, row, copy)
-            if outside: place = land_texel(map, column, row)
-            if on_side: place = platform_texel(map, column, row, copy)
-            let texel = art[place]
-            red += channel(texel, 0) * share
-            green += channel(texel, 1) * share
-            blue += channel(texel, 2) * share
-            let near = (1.0 - abs(step_x - fract(lit_x))) * (1.0 - abs(step_y - fract(lit_y)))
-            let cell = cell_row((floor(lit_y) + step_y + 0.5) as f32 * CELL_SIZE) * CELLS_ACROSS + cell_column((floor(lit_x) + step_x + 0.5) as f32 * CELL_SIZE)
-            lamp_r += lamps[cell * 3] * near
-            lamp_g += lamps[cell * 3 + 1] * near
-            lamp_b += lamps[cell * 3 + 2] * near
-            fire += glow[cell] * near
-            burnt += scorch[cell] as f32 / CHAR_PARTS * near
-        // The dark parts of the floor char first.
-        let ash = clamp(burnt * 1.6 - (red + green + blue) * 0.25, 0.0, 1.0) * CHAR_SHADE
-        // Charged water shines along its waves.
-        let shine = (burnt * (0.05 + (red + green + blue) * 0.6) if wet and not outside else 0.0) as f32
-        if high == 0.0 and not outside and not wet
-            red *= 1.0 - ash
-            green *= 1.0 - ash
-            blue *= 1.0 - ash
-        // Sand that burned a moment ago glows in its cracks.
-        let molten = (molten_glow(burnt, from_crack(x, y)) if burnt > 0.5 and map == DUNES and high == 0.0 and not outside else 0.0) as f32
-        let heat = glow_level(fire)
-        let base = pixel * CHANNELS
-        ground[base] = red * (lamp_r * light + heat * FIRE_RED) + heat * 0.10 + molten + shine * 0.4
-        ground[base + 1] = green * (lamp_g * light + heat * FIRE_GREEN) + heat * 0.03 + molten * 0.36 + shine * 0.95
-        ground[base + 2] = blue * (lamp_b * light + heat * FIRE_BLUE) + heat * 0.01 + molten * 0.07 + shine * 1.1
-        ground[base + 3] = high
-        if outside
-            // The deeper the side goes, the more it is lost in the haze.
-            let haze = (sunk / PLATFORM_DEPTH if on_side else 0.0) as f32
-            let lit = ((WALL_X_LIGHT if on_wall_x else WALL_Y_LIGHT) * PLATFORM_LIGHT if on_side else CITY_LIGHT) as f32
-            ground[base] = mix(red * lit, HAZE_RED, haze * haze)
-            ground[base + 1] = mix(green * lit, HAZE_GREEN, haze * haze)
-            ground[base + 2] = mix(blue * lit, HAZE_BLUE, haze * haze)
+        if on_floor and from_edge < 0.0
             ground[base + 3] = BEYOND
+        else
+            var art_x = 0.0
+            var art_y = 0.0
+            var light = face_light(side)
+            let wet = map == UNDERCITY and on_floor and shows_water(x, y)
+            if on_floor
+                floor_art(map, x, y, zoom, art_x, art_y)
+                if map == UNDERCITY: canal_art(x, y, run_b[TIME], art_x, art_y, light)
+                if shadow[cell_at(x, y)] == 1: light *= SHADE
+                if map == YARD and from_edge < EDGE_STRIPE: light *= edge_stripe(x, y)
+            else if owner == STACKS
+                train_art(map, side, x, y, high, front, track, art_x, art_y)
+            else
+                stack_art(map, owner, side, x, y, high, art_x, art_y)
 
-    // 9. Splat. A lit drone is drawn as light, wider than its body, where nothing
-    // stands in front of it. Of the others each pixel keeps the one in front.
+            // The four texels around it, in the copy of the sheet that fits the zoom, and the
+            // light of the four cells around the point, just outside a wall.
+            let copy = level_for(TEXELS_PER_UNIT / zoom)
+            let texel_x = in_copy(art_x, copy)
+            let texel_y = in_copy(art_y, copy)
+            let lit_x = x / CELL_SIZE - (0.0 if side == WALL_X else 0.5)
+            let lit_y = y / CELL_SIZE - (0.0 if side == WALL_Y else 0.5)
+            var red = 0.0
+            var green = 0.0
+            var blue = 0.0
+            var lamp_r = 0.0
+            var lamp_g = 0.0
+            var lamp_b = 0.0
+            var fire = 0.0
+            var burnt = 0.0
+            for corner in 0..4
+                let texel = art[texel_at(map, corner_x(corner, texel_x), corner_y(corner, texel_y), copy)]
+                let share = corner_share(corner, texel_x, texel_y)
+                add_light(red, green, blue, share, channel(texel, 0), channel(texel, 1), channel(texel, 2))
+                let cell_column = clamped(corner_x(corner, lit_x), CELLS_ACROSS)
+                let cell = clamped(corner_y(corner, lit_y), CELLS_DOWN) * CELLS_ACROSS + cell_column
+                let near = corner_share(corner, lit_x, lit_y)
+                add_light(lamp_r, lamp_g, lamp_b, near, lamps[cell * 3], lamps[cell * 3 + 1], lamps[cell * 3 + 2])
+                fire += glow[cell] * near
+                burnt += scorch[cell] as f32 / CHAR_PARTS * near
+
+            // Charged water shines along its waves. A dry floor chars, its dark parts first.
+            var shine = 0.0
+            if wet: shine = burnt * (0.05 + (red + green + blue) * 0.6)
+            if on_floor and not wet
+                let ash = clamp(burnt * 1.6 - (red + green + blue) * 0.25, 0.0, 1.0)
+                dim(red, green, blue, 1.0 - ash * CHAR_SHADE)
+            // Sand that burned a moment ago glows in its cracks.
+            var molten = 0.0
+            if on_floor and map == DUNES and burnt > 0.5: molten = molten_glow(burnt, from_crack(x, y))
+            let heat = glow_level(fire)
+            red *= lamp_r * light + heat * FIRE_RED
+            green *= lamp_g * light + heat * FIRE_GREEN
+            blue *= lamp_b * light + heat * FIRE_BLUE
+            add_light(red, green, blue, heat, 0.10, 0.03, 0.01)
+            add_light(red, green, blue, molten, 1.0, 0.36, 0.07)
+            add_light(red, green, blue, shine, 0.4, 0.95, 1.1)
+            ground[base] = red
+            ground[base + 1] = green
+            ground[base + 2] = blue
+            ground[base + 3] = high
+
+    // Beyond the edge of the map: the side of the ground it is on, which is lost in the haze
+    // further down, or the land far below, which moves less than the map.
+    forall pixel in 0..PIXELS
+        let base = pixel * CHANNELS
+        if ground[base + 3] == BEYOND
+            let map = run_b[MAP] as int
+            let zoom = run_b[ZOOM]
+            let right = in_arena(pixel_x(pixel), run_b[CAMERA_X], zoom, SCREEN_WIDTH)
+            let below = in_arena(pixel_y(pixel), run_b[CAMERA_Y], zoom, SCREEN_HEIGHT)
+            let x = floor_x(right, below)
+            let y = floor_y(right, below)
+            let sunk = sunken(x, y, ARENA_WIDTH, ARENA_HEIGHT, PLATFORM_DEPTH)
+            let on_side = sunk > 0.0
+            let on_wall_x = x - ARENA_WIDTH > y - ARENA_HEIGHT
+            let from_middle_x = (pixel % SCREEN_WIDTH - SCREEN_WIDTH / 2) as f32
+            let from_middle_y = (pixel / SCREEN_WIDTH - SCREEN_HEIGHT / 2) as f32
+            var art_x = from_middle_x * CITY_SCALE + run_b[CAMERA_X] * CITY_DRIFT
+            var art_y = from_middle_y * CITY_SCALE + run_b[CAMERA_Y] * CITY_DRIFT
+            var copy = 0
+            var light f32 = CITY_LIGHT
+            if on_side
+                let along = (y if on_wall_x else x) - lean(sunk)
+                art_x = along / PLATFORM_LENGTH * PLATFORM_TEXELS as f32
+                art_y = sunk / PLATFORM_DEPTH * PLATFORM_ROWS as f32
+                copy = level_for(PLATFORM_TEXELS as f32 / PLATFORM_LENGTH / zoom)
+                light = face_light(WALL_X if on_wall_x else WALL_Y) * PLATFORM_LIGHT
+            let texel_x = in_copy(art_x, copy)
+            let texel_y = in_copy(art_y, copy)
+            var red = 0.0
+            var green = 0.0
+            var blue = 0.0
+            for corner in 0..4
+                let column = corner_x(corner, texel_x)
+                let row = corner_y(corner, texel_y)
+                let place = if on_side
+                    platform_texel(map, column, row, copy)
+                else
+                    land_texel(map, column, row)
+                let share = corner_share(corner, texel_x, texel_y) * light
+                let texel = art[place]
+                add_light(red, green, blue, share, channel(texel, 0), channel(texel, 1), channel(texel, 2))
+            let haze = sunk / PLATFORM_DEPTH
+            tint(red, green, blue, haze * haze, HAZE_RED, HAZE_GREEN, HAZE_BLUE)
+            ground[base] = red
+            ground[base + 1] = green
+            ground[base + 2] = blue
+
+    // The drones in the picture. Each is cut into tiles, and then every tile is drawn: a lit
+    // drone as light, wider than its body, where nothing stands in front of it. Of the others
+    // each pixel keeps the one in front.
     forall i in 0..DRONES
         let at = i * DRONE_FIELDS
         let zoom = run_b[ZOOM]
-        let x = on_screen(across(drone_b[at + X], drone_b[at + Y]), run_b[CAMERA_X], zoom, SCREEN_WIDTH)
-        let y = on_screen(down(drone_b[at + X], drone_b[at + Y]) - DRONE_HOVER * LIFT, run_b[CAMERA_Y], zoom, SCREEN_HEIGHT)
-        let size = drawn_size(kind_of(i, run_b[WAVE] as int), drone_b[at + BURN], zoom)
-        let half = size * 0.5
-        let in_sight = x > -half and x < SCREEN_WIDTH as f32 + half and y > -half and y < SCREEN_HEIGHT as f32 + half
-        let side = ceil(size) as int / TILE + 1
-        // TODO: put the loop inside an `if` when that works in kernels.
-        let count = side * side if in_sight and drone_b[at + BURN] != GONE else 0
-        let start = atomic_add(tally, TILED, count as i32) as int
-        for tile in 0..min(count, TILES - start)
-            atomic_exchange(tiles, start + tile, (i * TILES_EACH + tile) as i32)
-    forall entry in 0..TILES
-        let filled = entry < tally[TILED] as int
-        let i = tiles[entry] as int / TILES_EACH
-        let tile = tiles[entry] as int % TILES_EACH
-        let at = i * DRONE_FIELDS
-        let burn = drone_b[at + BURN]
-        let zoom = run_b[ZOOM]
-        let kind = kind_of(i, run_b[WAVE] as int)
         let depth = down(drone_b[at + X], drone_b[at + Y])
         let x = on_screen(across(drone_b[at + X], drone_b[at + Y]), run_b[CAMERA_X], zoom, SCREEN_WIDTH)
         let y = on_screen(depth - DRONE_HOVER * LIFT, run_b[CAMERA_Y], zoom, SCREEN_HEIGHT)
-        let size = drawn_size(kind, burn, zoom)
-        let heat = flame(burn)
-        let side = ceil(size) as int / TILE + 1
-        let left = floor(x - size * 0.5) as int + tile % side * TILE
-        let top = floor(y - size * 0.5) as int + tile / side * TILE
-        let copy = level_for(DRONE_TEXELS as f32 / size)
-        // The rare kinds stand out of a crowd of Mites.
-        let forward = 0.0 if kind == MITE else 8.0
-        let nearness = (clamp((depth + forward) / (ARENA_WIDTH + ARENA_HEIGHT), 0.0, 1.0) * BODY_DEPTHS) as int + 1
-        let body = (nearness * BODY_DRONES + i) as i32
-        let last_row = min(SCREEN_HEIGHT, top + TILE) if filled else 0
-        for row in max(0, top)..last_row
-            for column in max(0, left)..min(SCREEN_WIDTH, left + TILE)
-                let dx = column as f32 + 0.5 - x
-                let dy = row as f32 + 0.5 - y
-                let pixel = row * SCREEN_WIDTH + column
-                let from_middle = sqrt(dx * dx + dy * dy)
-                if burn > 0.0
-                    let below = in_arena(row as f32 + 0.5, run_b[CAMERA_Y], zoom, SCREEN_HEIGHT)
-                    let high = ground[pixel * CHANNELS + 3]
-                    let light = falloff(from_middle, size * 0.5 + 0.5) * heat
-                    if high == 0.0 or below + high * LIFT <= depth
-                        atomic_add(embers, pixel, (light * LIGHT_PARTS) as i32)
-                else if kind == MITE or size < SPECK
-                    // A Mite is a ball, so its art is not asked.
-                    if from_middle < size * 0.5: atomic_max(bodies, pixel, body)
-                else if abs(dx) < size * 0.5 and abs(dy) < size * 0.5
-                    let texel_x = ((dx / size + 0.5) * DRONE_TEXELS as f32) as int + kind_art_x(kind)
-                    let texel_y = ((dy / size + 0.5) * DRONE_TEXELS as f32) as int + DRONE_ART_Y[run_b[MAP] as int]
-                    let texel = art[texel_at(run_b[MAP] as int, texel_x / level_divisor(copy), texel_y / level_divisor(copy), copy)]
-                    if channel(texel, 3) > 0.4: atomic_max(bodies, pixel, body)
+        let size = drawn_size(kind_of(i, run_b[WAVE] as int), drone_b[at + BURN], zoom)
+        if drone_b[at + BURN] != GONE and is_on_screen(x, y, size * 0.5)
+            let count = tiles_across(size) * tiles_across(size)
+            let start = atomic_add(tally, TILED, count as i32) as int
+            for tile in 0..min(count, TILES - start)
+                atomic_exchange(tiles, start + tile, (i * TILES_EACH + tile) as i32)
+    forall entry in 0..TILES
+        if entry < tally[TILED] as int
+            let i = tiles[entry] as int / TILES_EACH
+            let tile = tiles[entry] as int % TILES_EACH
+            let at = i * DRONE_FIELDS
+            let burn = drone_b[at + BURN]
+            let zoom = run_b[ZOOM]
+            let map = run_b[MAP] as int
+            let kind = kind_of(i, run_b[WAVE] as int)
+            let depth = down(drone_b[at + X], drone_b[at + Y])
+            let x = on_screen(across(drone_b[at + X], drone_b[at + Y]), run_b[CAMERA_X], zoom, SCREEN_WIDTH)
+            let y = on_screen(depth - DRONE_HOVER * LIFT, run_b[CAMERA_Y], zoom, SCREEN_HEIGHT)
+            let size = drawn_size(kind, burn, zoom)
+            let copy = level_for(DRONE_TEXELS as f32 / size)
+            // The rare kinds stand out of a crowd of Mites.
+            let body = body_at(depth + (0.0 if kind == MITE else 8.0), i) as i32
+            let left = floor(x - size * 0.5) as int + tile % tiles_across(size) * TILE
+            let top = floor(y - size * 0.5) as int + tile / tiles_across(size) * TILE
+            for row in max(0, top)..min(SCREEN_HEIGHT, top + TILE)
+                for column in max(0, left)..min(SCREEN_WIDTH, left + TILE)
+                    let pixel = row * SCREEN_WIDTH + column
+                    let dx = pixel_x(pixel) - x
+                    let dy = pixel_y(pixel) - y
+                    let from_middle = sqrt(dx * dx + dy * dy)
+                    if burn > 0.0
+                        let below = in_arena(pixel_y(pixel), run_b[CAMERA_Y], zoom, SCREEN_HEIGHT)
+                        let light = falloff(from_middle, size * 0.5 + 0.5) * flame(burn)
+                        if is_clear(ground[pixel * CHANNELS + 3], below, depth)
+                            atomic_add(embers, pixel, (light * LIGHT_PARTS) as i32)
+                    else if kind == MITE or size < SPECK
+                        // A Mite is a ball, so its art is not asked.
+                        if from_middle < size * 0.5: atomic_max(bodies, pixel, body)
+                    else if abs(dx) < size * 0.5 and abs(dy) < size * 0.5
+                        let art_x = ((dx / size + 0.5) * DRONE_TEXELS as f32) as int + kind_art_x(kind)
+                        let art_y = ((dy / size + 0.5) * DRONE_TEXELS as f32) as int + DRONE_ART_Y[map]
+                        let divisor = level_divisor(copy)
+                        let texel = art[texel_at(map, art_x / divisor, art_y / divisor, copy)]
+                        if channel(texel, 3) > 0.4: atomic_max(bodies, pixel, body)
 
-    // 10. Wrecks. A drone that breaks leaves one, thrown away from what broke it.
+    // What broke in this frame leaves wrecks. First the drones: they are thrown away from what
+    // broke them.
     forall i in 0..DRONES
         let at = i * DRONE_FIELDS
         let x = drone_b[at + X]
         let y = drone_b[at + Y]
+        let burn = drone_b[at + BURN]
+        let zoom = run_b[ZOOM]
         let kind = kind_of(i, run_b[WAVE] as int)
-        let lit = drone_b[at + BURN] == JUST_LIT
-        let left = kind == DARTER and has_flown(x, y, drone_b[at + VX], drone_b[at + VY], run_b[DART_X], run_b[DART_Y])
-        let broken = drone_a[at + BURN] == 0.0 and drone_b[at + BURN] == GONE and run_b[STARTING] < 0.5 and not left
-        let shot = i == run_b[TARGET] as int
-        let rammed = under_train(x, y, run_b[TRAIN], run_b[TRACK])
-        // Of a crowd of burning Mites only some are shown, and none in the wide view.
-        let shown = lit and (kind != MITE or chance(i, run_b[LUCK] as int + 6) < SHATTER_SHARE * (1.0 - run_b[WIDE]))
-        let from_middle_x = abs(on_screen(across(x, y), run_b[CAMERA_X], run_b[ZOOM], 0))
-        let from_middle_y = abs(on_screen(down(x, y), run_b[CAMERA_Y], run_b[ZOOM], 0))
-        let seen = from_middle_x < SCREEN_WIDTH as f32 * 0.55 and from_middle_y < SCREEN_HEIGHT as f32 * 0.55
-        let distance = max(apart(x, y, run_b[PLAYER_X], run_b[PLAYER_Y]), 0.01)
-        var thrown f32 = HULL_THROW
-        if lit: thrown = 0.0
-        if shot: thrown = SHOT_THROW
-        var thrown_x = (x - run_b[PLAYER_X]) / distance * thrown
-        let thrown_y = (y - run_b[PLAYER_Y]) / distance * thrown
-        if rammed: thrown_x = TRAIN_THROW
-        if seen and (broken or lit): atomic_add(tally, BROKEN + kind, 1 as i32)
-        // TODO: put the loop inside an `if` when that works in kernels.
-        let several = BRUTE_WRECKS if kind == BRUTE else 1
-        let count = several if seen and (broken or shown) else 0
-        for _wreck in 0..count
-            let wreck = atomic_add(tally, WRECKED, 1 as i32) as int % WRECKS * WRECK_FIELDS
-            atomic_exchange(wrecks, wreck + WRECK_X, (x * LENGTH_PARTS) as i32)
-            atomic_exchange(wrecks, wreck + WRECK_Y, (y * LENGTH_PARTS) as i32)
-            atomic_exchange(wrecks, wreck + THROWN_X, (thrown_x * LENGTH_PARTS) as i32)
-            atomic_exchange(wrecks, wreck + THROWN_Y, (thrown_y * LENGTH_PARTS) as i32)
-            atomic_exchange(wrecks, wreck + MATERIAL, kind as i32)
-            atomic_exchange(wrecks, wreck + BROKE_AT, (run_b[TIME] * TIME_PARTS) as i32)
-    // What the ship loses, its smoke, and what the gun breaks off the Grounder.
+        let lit = burn == JUST_LIT
+        // A Darter at the end of its flight is gone, but not broken.
+        let flown = has_flown(x, y, drone_b[at + VX], drone_b[at + VY], run_b[DART_X], run_b[DART_Y])
+        let ended = drone_a[at + BURN] == 0.0 and burn == GONE and not is_set(run_b[STARTING])
+        let broken = ended and not (kind == DARTER and flown)
+        let screen_x = on_screen(across(x, y), run_b[CAMERA_X], zoom, SCREEN_WIDTH)
+        let screen_y = on_screen(down(x, y), run_b[CAMERA_Y], zoom, SCREEN_HEIGHT)
+        if (broken or lit) and is_on_screen(screen_x, screen_y, SIGHT_MARGIN)
+            atomic_add(tally, BROKEN + kind, 1 as i32)
+            // Of a crowd of burning Mites only some are shown, and none in the wide view.
+            let lucky = chance(i, run_b[LUCK] as int + 6) < SHATTER_SHARE * (1.0 - run_b[WIDE])
+            if broken or kind != MITE or lucky
+                let distance = max(apart(x, y, run_b[PLAYER_X], run_b[PLAYER_Y]), 0.01)
+                var thrown f32 = SHOT_THROW if i == run_b[TARGET] as int else HULL_THROW
+                if lit: thrown = 0.0
+                var thrown_x = (x - run_b[PLAYER_X]) / distance * thrown
+                let thrown_y = (y - run_b[PLAYER_Y]) / distance * thrown
+                if under_train(x, y, run_b[TRAIN], run_b[TRACK]): thrown_x = TRAIN_THROW
+                let several = BRUTE_WRECKS if kind == BRUTE else 1
+                for _wreck in 0..several
+                    let wreck = atomic_add(tally, WRECKED, 1 as i32) as int % WRECKS * WRECK_FIELDS
+                    atomic_exchange(wrecks, wreck + WRECK_X, (x * LENGTH_PARTS) as i32)
+                    atomic_exchange(wrecks, wreck + WRECK_Y, (y * LENGTH_PARTS) as i32)
+                    atomic_exchange(wrecks, wreck + THROWN_X, (thrown_x * LENGTH_PARTS) as i32)
+                    atomic_exchange(wrecks, wreck + THROWN_Y, (thrown_y * LENGTH_PARTS) as i32)
+                    atomic_exchange(wrecks, wreck + MATERIAL, kind as i32)
+                    atomic_exchange(wrecks, wreck + BROKE_AT, (run_b[TIME] * TIME_PARTS) as i32)
+    // Then what the ship loses, its smoke, and what the gun breaks off the Grounder.
     forall i in 0..REMAINS
-        let destroyed = run_a[PHASE] == FLYING and run_b[PHASE] == OVER
-        let lost = ceil(run_b[PLATES]) < ceil(run_a[PLATES]) and run_b[STARTING] < 0.5
-        let in_play = run_b[PHASE] == FLYING or run_b[PHASE] == FINALE
-        let weak = run_b[PLATES] <= 1.0 and (in_play or run_b[PHASE] == OVER)
-        let puffs = floor(run_b[TIME] * SMOKE_RATE) > floor(run_a[TIME] * SMOKE_RATE)
-        let chipped = run_a[GROUNDER] > run_b[GROUNDER] and run_b[GUN] == 0.0
+        let phase = run_b[PHASE]
         var x = run_b[PLAYER_X]
         var y = run_b[PLAYER_Y]
         var material = NOTHING
-        if i < SHIP_WRECKS and (destroyed or lost and i < PLATE_WRECKS): material = HULL
-        if i == SMOKING and weak and puffs: material = SMOKE
-        if i >= CHIPPED
+        if i < SHIP_WRECKS
+            let destroyed = run_a[PHASE] == FLYING and phase == OVER
+            let lost = ceil(run_b[PLATES]) < ceil(run_a[PLATES]) and not is_set(run_b[STARTING])
+            if destroyed or lost and i < PLATE_WRECKS: material = HULL
+        else if i == SMOKING
+            // The last plate smokes.
+            let weak = run_b[PLATES] <= 1.0 and (phase == FLYING or phase == FINALE or phase == OVER)
+            let puffs = floor(run_b[TIME] * SMOKE_RATE) > floor(run_a[TIME] * SMOKE_RATE)
+            if weak and puffs: material = SMOKE
+        else
             x = run_a[GROUNDER_X]
             y = run_a[GROUNDER_Y]
+            let chipped = run_a[GROUNDER] > run_b[GROUNDER] and run_b[GUN] == 0.0
             if chipped and (i == CHIPPED or run_b[BURST] > 0.0): material = GROUNDER_SHELL
-        let angle = chance(i, run_b[LUCK] as int + 7) * 2.0 * PI as f32
-        let thrown = HULL_THROW if material == HULL or material == GROUNDER_SHELL else 0.0
         if material != NOTHING
+            let angle = any_angle(i, run_b[LUCK] as int + 7)
+            let thrown = (0.0 if material == SMOKE else HULL_THROW) * LENGTH_PARTS
             let wreck = atomic_add(tally, WRECKED, 1 as i32) as int % WRECKS * WRECK_FIELDS
             atomic_exchange(wrecks, wreck + WRECK_X, (x * LENGTH_PARTS) as i32)
             atomic_exchange(wrecks, wreck + WRECK_Y, (y * LENGTH_PARTS) as i32)
-            atomic_exchange(wrecks, wreck + THROWN_X, (cos(angle) * thrown * LENGTH_PARTS) as i32)
-            atomic_exchange(wrecks, wreck + THROWN_Y, (sin(angle) * thrown * LENGTH_PARTS) as i32)
+            atomic_exchange(wrecks, wreck + THROWN_X, (cos(angle) * thrown) as i32)
+            atomic_exchange(wrecks, wreck + THROWN_Y, (sin(angle) * thrown) as i32)
             atomic_exchange(wrecks, wreck + MATERIAL, material as i32)
             atomic_exchange(wrecks, wreck + BROKE_AT, (run_b[TIME] * TIME_PARTS) as i32)
 
-    // 11. Shards. Each is a drone's equal in `bodies`, and glows while it is hot.
+    // The shards that fly off the wrecks. Each is a drone's equal in `bodies`, and glows while
+    // it is hot.
     forall shard in 0..ALL_SHARDS
         let wreck = shard / SHARDS * WRECK_FIELDS
         let zoom = run_b[ZOOM]
         let material = wrecks[wreck + MATERIAL] as int
         let who = wrecks[wreck + BROKE_AT] as int * SHARDS + shard
         let age = run_b[TIME] - wrecks[wreck + BROKE_AT] as f32 / TIME_PARTS
-        let flight = spark_flight(age)
-        let angle = chance(who, 1) * 2.0 * PI as f32
-        let flown = flight * SHARD_REACH[material] * mix(0.25, 1.0, chance(who, 2))
-        let x = (wrecks[wreck + WRECK_X] as f32 + wrecks[wreck + THROWN_X] as f32 * flight) / LENGTH_PARTS + cos(angle) * flown
-        let y = (wrecks[wreck + WRECK_Y] as f32 + wrecks[wreck + THROWN_Y] as f32 * flight) / LENGTH_PARTS + sin(angle) * flown
-        var height = shard_height(age, DRONE_HOVER, SHARD_SPEED * mix(0.4, 1.2, chance(who, 3)))
-        if material == SMOKE: height = puff_height(age, PLAYER_HOVER)
-        let depth = down(x, y)
-        let middle_x = on_screen(across(x, y), run_b[CAMERA_X], zoom, SCREEN_WIDTH)
-        let middle_y = on_screen(depth - height * LIFT, run_b[CAMERA_Y], zoom, SCREEN_HEIGHT)
         let size = shard_size(material, age) * mix(0.6, 1.2, chance(who, 4)) * zoom
-        let slim = mix(0.4, 0.9, chance(who, 5))
-        // It tumbles while it flies.
-        let turn = angle + flight * mix(4.0, 14.0, chance(who, 6))
-        // What a spark lit burns with its own light. Only what was knocked off is hot.
-        let knocked = wrecks[wreck + THROWN_X] != 0 or wrecks[wreck + THROWN_Y] != 0
-        let light = shard_heat(material, age) * HEAT_POWER if knocked else 0.0
-        // Shards stand out of the crowd they fly over.
-        let nearness = (clamp((depth + 8.0) / (ARENA_WIDTH + ARENA_HEIGHT), 0.0, 1.0) * BODY_DEPTHS) as int + 1
-        let body = (nearness * BODY_DRONES + DRONES + shard_look(material, turn)) as i32
-        let around = ceil(size * 0.5) as int + 1
-        let side = around * 2 + 1
-        let left = floor(middle_x) as int - around
-        let top = floor(middle_y) as int - around
-        // TODO: put the loop inside an `if` when that works in kernels.
-        let shown = wrecks[wreck + BROKE_AT] > 0 and shard % SHARDS < SHARD_COUNT[material] and size > 0.5
-        let last_row = min(SCREEN_HEIGHT, top + side) if shown else 0
-        for row in max(0, top)..last_row
-            for column in max(0, left)..min(SCREEN_WIDTH, left + side)
-                let pixel = row * SCREEN_WIDTH + column
-                let dx = column as f32 + 0.5 - middle_x
-                let dy = row as f32 + 0.5 - middle_y
-                let high = ground[pixel * CHANNELS + 3]
-                let below = in_arena(row as f32 + 0.5, run_b[CAMERA_Y], zoom, SCREEN_HEIGHT)
-                let round = sqrt(dx * dx + dy * dy) < size * 0.5
-                let covered = round if material == SMOKE else in_shard(dx, dy, size, slim, turn)
-                if covered and (high == 0.0 or below + high * LIFT <= depth)
-                    atomic_max(bodies, pixel, body)
-                    atomic_add(embers, pixel, (light * LIGHT_PARTS) as i32)
+        let is_whole = wrecks[wreck + BROKE_AT] > 0 and shard % SHARDS < SHARD_COUNT[material]
+        if is_whole and size > 0.5
+            // Where it is by now: thrown with its wreck, and in a direction of its own.
+            let flight = spark_flight(age)
+            let angle = any_angle(who, 1)
+            let flown = flight * SHARD_REACH[material] * mix(0.25, 1.0, chance(who, 2))
+            let thrown_x = wrecks[wreck + THROWN_X] as f32
+            let thrown_y = wrecks[wreck + THROWN_Y] as f32
+            let x = (wrecks[wreck + WRECK_X] as f32 + thrown_x * flight) / LENGTH_PARTS + cos(angle) * flown
+            let y = (wrecks[wreck + WRECK_Y] as f32 + thrown_y * flight) / LENGTH_PARTS + sin(angle) * flown
+            let bounced = shard_height(age, DRONE_HOVER, SHARD_SPEED * mix(0.4, 1.2, chance(who, 3)))
+            let height = puff_height(age, PLAYER_HOVER) if material == SMOKE else bounced
+            let depth = down(x, y)
+            let middle_x = on_screen(across(x, y), run_b[CAMERA_X], zoom, SCREEN_WIDTH)
+            let middle_y = on_screen(depth - height * LIFT, run_b[CAMERA_Y], zoom, SCREEN_HEIGHT)
+            // It tumbles while it flies.
+            let slim = mix(0.4, 0.9, chance(who, 5))
+            let turn = angle + flight * mix(4.0, 14.0, chance(who, 6))
+            // What a spark lit burns with its own light. Only what was knocked off is hot.
+            let knocked = thrown_x != 0.0 or thrown_y != 0.0
+            let light = shard_heat(material, age) * HEAT_POWER if knocked else 0.0
+            // Shards stand out of the crowd they fly over.
+            let body = body_at(depth + 8.0, DRONES + shard_look(material, turn)) as i32
+            let around = ceil(size * 0.5) as int + 1
+            let left = floor(middle_x) as int - around
+            let top = floor(middle_y) as int - around
+            for row in max(0, top)..min(SCREEN_HEIGHT, top + around * 2 + 1)
+                for column in max(0, left)..min(SCREEN_WIDTH, left + around * 2 + 1)
+                    let pixel = row * SCREEN_WIDTH + column
+                    let dx = pixel_x(pixel) - middle_x
+                    let dy = pixel_y(pixel) - middle_y
+                    let below = in_arena(pixel_y(pixel), run_b[CAMERA_Y], zoom, SCREEN_HEIGHT)
+                    let in_puff = sqrt(dx * dx + dy * dy) < size * 0.5
+                    let covered = if material == SMOKE
+                        in_puff
+                    else
+                        in_shard(dx, dy, size, slim, turn)
+                    if covered and is_clear(ground[pixel * CHANNELS + 3], below, depth)
+                        atomic_max(bodies, pixel, body)
+                        atomic_add(embers, pixel, (light * LIGHT_PARTS) as i32)
 
-    // 12. Arcs.
+    // The lightning. A drone that was lit just now may be where an arc ends.
     forall i in 0..DRONES
         let at = i * DRONE_FIELDS
-        let tail_x = across(drone_b[at + ROOT_X], drone_b[at + ROOT_Y])
-        let tail_y = down(drone_b[at + ROOT_X], drone_b[at + ROOT_Y])
-        let head_x = across(drone_b[at + X], drone_b[at + Y])
-        let head_y = down(drone_b[at + X], drone_b[at + Y])
-        let ends = drone_b[at + BURN] == JUST_LIT and drone_b[at + JUMPS] == 0.0
-        let from_middle_x = abs(on_screen(head_x, run_b[CAMERA_X], run_b[ZOOM], 0))
-        let from_middle_y = abs(on_screen(head_y, run_b[CAMERA_Y], run_b[ZOOM], 0))
-        let seen = from_middle_x < SCREEN_WIDTH as f32 * 0.6 and from_middle_y < SCREEN_HEIGHT as f32 * 0.7
-        if ends and seen and apart(tail_x, tail_y, head_x, head_y) > 1.0
-            let arc = atomic_add(tally, STRUCK, 1 as i32) as int % ARCS * ARC_FIELDS
-            atomic_exchange(arcs, arc + TAIL_X, (tail_x * LENGTH_PARTS) as i32)
-            atomic_exchange(arcs, arc + TAIL_Y, (tail_y * LENGTH_PARTS) as i32)
-            atomic_exchange(arcs, arc + HEAD_X, (head_x * LENGTH_PARTS) as i32)
-            atomic_exchange(arcs, arc + HEAD_Y, (head_y * LENGTH_PARTS) as i32)
-            atomic_exchange(arcs, arc + STRUCK_AT, (run_b[TIME] * TIME_PARTS) as i32)
-
+        if drone_b[at + BURN] == JUST_LIT and drone_b[at + JUMPS] == 0.0
+            let tail_x = across(drone_b[at + ROOT_X], drone_b[at + ROOT_Y])
+            let tail_y = down(drone_b[at + ROOT_X], drone_b[at + ROOT_Y])
+            let head_x = across(drone_b[at + X], drone_b[at + Y])
+            let head_y = down(drone_b[at + X], drone_b[at + Y])
+            let screen_x = on_screen(head_x, run_b[CAMERA_X], run_b[ZOOM], SCREEN_WIDTH)
+            let screen_y = on_screen(head_y, run_b[CAMERA_Y], run_b[ZOOM], SCREEN_HEIGHT)
+            // An arc is long, so it may show although it ends outside.
+            let seen = is_on_screen(screen_x, screen_y, SIGHT_MARGIN * 2.0)
+            if seen and apart(tail_x, tail_y, head_x, head_y) > 1.0
+                let arc = atomic_add(tally, STRUCK, 1 as i32) as int % ARCS * ARC_FIELDS
+                atomic_exchange(arcs, arc + TAIL_X, (tail_x * LENGTH_PARTS) as i32)
+                atomic_exchange(arcs, arc + TAIL_Y, (tail_y * LENGTH_PARTS) as i32)
+                atomic_exchange(arcs, arc + HEAD_X, (head_x * LENGTH_PARTS) as i32)
+                atomic_exchange(arcs, arc + HEAD_Y, (head_y * LENGTH_PARTS) as i32)
+                atomic_exchange(arcs, arc + STRUCK_AT, (run_b[TIME] * TIME_PARTS) as i32)
     // The surge strikes along its canal, where the player can see it.
     forall i in 0..1
-        let canal = run_b[CANAL] as int
         let luck = run_b[LUCK] as int
-        let along_x = canal < CANALS_ALONG_X
-        let start = (run_b[PLAYER_X] if along_x else run_b[PLAYER_Y]) + (chance(i, luck + 9) - 0.5) * SURGE_SPAN
-        let end = start + mix(120.0, 260.0, chance(i, luck + 10))
-        let off = CANAL_AT[canal] + (chance(i, luck + 11) - 0.5) * CANAL_HALF * 1.4
-        let end_off = CANAL_AT[canal] + (chance(i, luck + 12) - 0.5) * CANAL_HALF * 1.4
-        if run_b[LIVE] > 0.5 and chance(i, luck + 13) < SURGE_ARCS
+        if is_set(run_b[LIVE]) and chance(i, luck + 13) < SURGE_ARCS
+            let canal = run_b[CANAL] as int
+            let along_x = canal < CANALS_ALONG_X
+            let player = run_b[PLAYER_X] if along_x else run_b[PLAYER_Y]
+            let start = player + (chance(i, luck + 9) - 0.5) * SURGE_SPAN
+            let end = start + mix(120.0, 260.0, chance(i, luck + 10))
+            let start_off = CANAL_AT[canal] + (chance(i, luck + 11) - 0.5) * CANAL_HALF * 1.4
+            let end_off = CANAL_AT[canal] + (chance(i, luck + 12) - 0.5) * CANAL_HALF * 1.4
+            let tail_x = start if along_x else start_off
+            let tail_y = start_off if along_x else start
+            let head_x = end if along_x else end_off
+            let head_y = end_off if along_x else end
             let arc = atomic_add(tally, STRUCK, 1 as i32) as int % ARCS * ARC_FIELDS
-            atomic_exchange(arcs, arc + TAIL_X, ((across(start, off) if along_x else across(off, start)) * LENGTH_PARTS) as i32)
-            atomic_exchange(arcs, arc + TAIL_Y, ((down(start, off) if along_x else down(off, start)) * LENGTH_PARTS) as i32)
-            atomic_exchange(arcs, arc + HEAD_X, ((across(end, end_off) if along_x else across(end_off, end)) * LENGTH_PARTS) as i32)
-            atomic_exchange(arcs, arc + HEAD_Y, ((down(end, end_off) if along_x else down(end_off, end)) * LENGTH_PARTS) as i32)
+            atomic_exchange(arcs, arc + TAIL_X, (across(tail_x, tail_y) * LENGTH_PARTS) as i32)
+            atomic_exchange(arcs, arc + TAIL_Y, (down(tail_x, tail_y) * LENGTH_PARTS) as i32)
+            atomic_exchange(arcs, arc + HEAD_X, (across(head_x, head_y) * LENGTH_PARTS) as i32)
+            atomic_exchange(arcs, arc + HEAD_Y, (down(head_x, head_y) * LENGTH_PARTS) as i32)
             atomic_exchange(arcs, arc + STRUCK_AT, (run_b[TIME] * TIME_PARTS) as i32)
 
-    // 13. Bolts. The small bends of one change every few frames, or never for a player
-    // who asked for less motion.
+    // The bolts of the arcs, their twigs, and the sparks that fly off. The small bends of one
+    // change every few frames, or never for a player who asked for less motion.
     forall piece in 0..ALL_PIECES
         let strand = piece / PIECES
         let arc = strand / STRANDS * ARC_FIELDS
@@ -1669,69 +1421,59 @@ gpu frame
         let zoom = run_b[ZOOM]
         let who = arcs[arc + STRUCK_AT] as int * STRANDS + strand
         let age = run_b[TIME] - arcs[arc + STRUCK_AT] as f32 / TIME_PARTS
-        let crackle = 0 if settings[CALM] == 1 else run_b[TICK] as int / 3
+        let crackle = 0 if is_set(run_b[STILL]) else run_b[TICK] as int / 3
         let is_spark = part > TWIGS
-        var start_x = arcs[arc + TAIL_X] as f32 / LENGTH_PARTS
-        var start_y = arcs[arc + TAIL_Y] as f32 / LENGTH_PARTS
-        var along_x = arcs[arc + HEAD_X] as f32 / LENGTH_PARTS - start_x
-        var along_y = arcs[arc + HEAD_Y] as f32 / LENGTH_PARTS - start_y
-        var width f32 = BOLT_WIDTH
-        var light f32 = bolt_light(age) * BOLT_POWER
-        if part > 0
-            // A twig leaves the bolt somewhere on its way, to one side.
-            let share = mix(0.1, 0.9, chance(who, 1))
-            let bend = bolt_bend(who - part, share, crackle)
-            start_x += along_x * share - along_y * bend
-            start_y += along_y * share + along_x * bend
-            let turn = mix(0.4, 1.2, chance(who, 2)) * (1.0 if chance(who, 3) < 0.5 else -1.0)
-            let length = mix(0.25, 0.6, chance(who, 4))
-            let twig_x = (along_x * cos(turn) - along_y * sin(turn)) * length
-            let twig_y = (along_y * cos(turn) + along_x * sin(turn)) * length
-            // Twigs point back along the bolt, away from the edge of the chain.
-            along_x = -twig_x
-            along_y = -twig_y
-            width = TWIG_WIDTH
-        if is_spark
-            let angle = chance(who, 5) * 2.0 * PI as f32
-            let flown = spark_flight(age) * SPARKS_REACH * mix(0.2, 1.0, chance(who, 6))
-            start_x += cos(angle) * flown
-            start_y += sin(angle) * flown * TILT
-            along_x = 0.0
-            along_y = 0.0
-            light = spark_light(age) * SPARKS_POWER
-            width = SPARK_WIDTH
-        let length = apart(0.0, 0.0, along_x, along_y)
-        let struck = arcs[arc + STRUCK_AT] > 0 and light > 0.01
-        // TODO: put the loop inside an `if` when that works in kernels.
-        let steps = min((length * zoom) as int + 1, SCREEN_WIDTH) if struck else 0
-        for step in steps * (piece % PIECES) / PIECES..steps * (piece % PIECES + 1) / PIECES
-            let share = (step as f32 + 0.5) / steps as f32
-            let bend = bolt_bend(who, share, crackle)
-            let depth = start_y + along_y * share
-            let point_x = on_screen(start_x + along_x * share - along_y * bend, run_b[CAMERA_X], zoom, SCREEN_WIDTH)
-            let point_y = on_screen(depth + along_x * bend - DRONE_HOVER * LIFT, run_b[CAMERA_Y], zoom, SCREEN_HEIGHT)
-            // A bolt is thickest at the edge of the chain, a twig where it leaves.
-            let thickness = width * mix(0.45, 1.0, share if part == 0 else 1.0 - share)
-            let around = ceil(thickness) as int
-            let side = around * 2 + 1
-            for near in 0..side * side
-                let column = floor(point_x) as int + near % side - around
-                let row = floor(point_y) as int + near / side - around
-                if column >= 0 and column < SCREEN_WIDTH and row >= 0 and row < SCREEN_HEIGHT
-                    let pixel = row * SCREEN_WIDTH + column
-                    let high = ground[pixel * CHANNELS + 3]
-                    let below = in_arena(row as f32 + 0.5, run_b[CAMERA_Y], zoom, SCREEN_HEIGHT)
-                    let off = apart(column as f32 + 0.5, row as f32 + 0.5, point_x, point_y)
-                    if high == 0.0 or below + high * LIFT < depth
-                        atomic_add(embers, pixel, (light * falloff(off, thickness + 0.5) * LIGHT_PARTS) as i32)
+        let light = spark_light(age) * SPARKS_POWER if is_spark else bolt_light(age) * BOLT_POWER
+        if arcs[arc + STRUCK_AT] > 0 and light > 0.01
+            var start_x = arcs[arc + TAIL_X] as f32 / LENGTH_PARTS
+            var start_y = arcs[arc + TAIL_Y] as f32 / LENGTH_PARTS
+            var along_x = arcs[arc + HEAD_X] as f32 / LENGTH_PARTS - start_x
+            var along_y = arcs[arc + HEAD_Y] as f32 / LENGTH_PARTS - start_y
+            var width f32 = BOLT_WIDTH
+            if part > 0
+                to_twig(start_x, start_y, along_x, along_y, who - part, part, crackle)
+                width = TWIG_WIDTH
+            if is_spark
+                // A spark starts where a twig would, and is only a point.
+                let angle = any_angle(who, 5)
+                let flown = spark_flight(age) * SPARKS_REACH * mix(0.2, 1.0, chance(who, 6))
+                start_x += cos(angle) * flown
+                start_y += sin(angle) * flown * TILT
+                along_x = 0.0
+                along_y = 0.0
+                width = SPARK_WIDTH
+            let length = apart(0.0, 0.0, along_x, along_y)
+            let steps = min((length * zoom) as int + 1, SCREEN_WIDTH)
+            for step in steps * (piece % PIECES) / PIECES..steps * (piece % PIECES + 1) / PIECES
+                let share = (step as f32 + 0.5) / steps as f32
+                let bend = bolt_bend(who, share, crackle)
+                let depth = start_y + along_y * share
+                let bolt_x = start_x + along_x * share - along_y * bend
+                let bolt_y = depth + along_x * bend - DRONE_HOVER * LIFT
+                let point_x = on_screen(bolt_x, run_b[CAMERA_X], zoom, SCREEN_WIDTH)
+                let point_y = on_screen(bolt_y, run_b[CAMERA_Y], zoom, SCREEN_HEIGHT)
+                // A bolt is thickest at the edge of the chain, a twig where it leaves.
+                let thickness = width * mix(0.45, 1.0, share if part == 0 else 1.0 - share)
+                let around = ceil(thickness) as int
+                let left = floor(point_x) as int - around
+                let top = floor(point_y) as int - around
+                for row in max(0, top)..min(SCREEN_HEIGHT, top + around * 2 + 1)
+                    for column in max(0, left)..min(SCREEN_WIDTH, left + around * 2 + 1)
+                        let pixel = row * SCREEN_WIDTH + column
+                        let below = in_arena(pixel_y(pixel), run_b[CAMERA_Y], zoom, SCREEN_HEIGHT)
+                        let off = apart(pixel_x(pixel), pixel_y(pixel), point_x, point_y)
+                        if is_clear(ground[pixel * CHANNELS + 3], below, depth)
+                            atomic_add(embers, pixel, (light * falloff(off, thickness + 0.5) * LIGHT_PARTS) as i32)
 
-    // 14. Bloom.
+    // The light of the fire and the bolts spreads softly over the picture: gathered into
+    // spots, then along the rows, then down the columns.
     forall spot in 0..BLOOM_SPOTS
-        let corner = spot / BLOOM_ACROSS * BLOOM_STEP * SCREEN_WIDTH + spot % BLOOM_ACROSS * BLOOM_STEP
+        let left = spot % BLOOM_ACROSS * BLOOM_STEP
+        let top = spot / BLOOM_ACROSS * BLOOM_STEP
         var light = 0.0
         for near in 0..BLOOM_STEP * BLOOM_STEP
-            let ember = embers[corner + near / BLOOM_STEP * SCREEN_WIDTH + near % BLOOM_STEP] as f32 / LIGHT_PARTS
-            light += min(ember, BLOOM_MOST)
+            let pixel = (top + near / BLOOM_STEP) * SCREEN_WIDTH + left + near % BLOOM_STEP
+            light += min(embers[pixel] as f32 / LIGHT_PARTS, BLOOM_MOST)
         spots[spot] = light / (BLOOM_STEP * BLOOM_STEP) as f32
     forall spot in 0..BLOOM_SPOTS
         let column = spot % BLOOM_ACROSS
@@ -1743,176 +1485,166 @@ gpu frame
         let row = spot / BLOOM_ACROSS
         var light = 0.0
         for near in max(0, row - BLOOM_REACH)..min(BLOOM_DOWN, row + BLOOM_REACH + 1)
-            light += bloom_rows[spot + (near - row) * BLOOM_ACROSS] * halo(abs(near - row) as f32, BLOOM_REACH as f32 + 1.0)
+            let share = halo(abs(near - row) as f32, BLOOM_REACH as f32 + 1.0)
+            light += bloom_rows[spot + (near - row) * BLOOM_ACROSS] * share
         bloom[spot] = light
 
-    // 15. Paint.
+    // The picture: the map, what lies and stands on it, and the light of what burns. The
+    // fourth number of a pixel keeps how far down the picture the drone in it stands, or 0,
+    // until the signs are drawn.
     forall pixel in 0..PIXELS
+        let base = pixel * CHANNELS
+        let map = run_b[MAP] as int
+        let zoom = run_b[ZOOM]
+        let right = in_arena(pixel_x(pixel), run_b[CAMERA_X], zoom, SCREEN_WIDTH)
+        let below = in_arena(pixel_y(pixel), run_b[CAMERA_Y], zoom, SCREEN_HEIGHT)
+        let high = ground[base + 3]
+        var red = ground[base]
+        var green = ground[base + 1]
+        var blue = ground[base + 2]
+        var drone_depth = 0.0
+
+        if high == 0.0
+            // The rail lights up before the train comes, and a drone's shadow lies below it.
+            let train = run_b[TRAIN]
+            let blinks = is_announced(train, TRAIN_EVERY, TRAIN_WARNING) and fract(train * 4.0) < 0.6
+            if blinks and abs(floor_y(right, below) - run_b[TRACK]) < TRAIN_HALF_WIDTH
+                red = red * 1.8 + 0.12
+                green = green * 1.3 + 0.02
+            let above = pixel - (DRONE_HOVER * LIFT * zoom) as int * SCREEN_WIDTH
+            if above >= 0 and bodies[max(above, 0)] > 0: dim(red, green, blue, 0.4)
+
+        // What is in front: a shard is a flat colour, a drone has art.
+        let number = body_number(bodies[pixel] as int)
+        if number >= DRONES
+            shard_colour(number - DRONES, map, red, green, blue)
+        else if bodies[pixel] > 0
+            let drone = number * DRONE_FIELDS
+            let kind = kind_of(number, run_b[WAVE] as int)
+            let size = kind_size(kind)
+            let depth = down(drone_b[drone + X], drone_b[drone + Y])
+            // At a wall it stands in front of it with its whole width.
+            if is_clear(high, below, depth + size * 0.35)
+                drone_depth = depth
+                let copy = level_for(DRONE_TEXELS as f32 / (size * zoom))
+                var u = (right - across(drone_b[drone + X], drone_b[drone + Y])) / size + 0.5
+                var v = (below - depth + DRONE_HOVER * LIFT) / size + 0.5
+                if size * zoom < SPECK
+                    u = GLINT_X
+                    v = GLINT_Y
+                let texel_x = in_copy(u * DRONE_TEXELS as f32 + kind_art_x(kind) as f32, copy)
+                let texel_y = in_copy(v * DRONE_TEXELS as f32 + DRONE_ART_Y[map] as f32, copy)
+                var drone_red = 0.0
+                var drone_green = 0.0
+                var drone_blue = 0.0
+                var solid = 0.0
+                for corner in 0..4
+                    let texel = art[texel_at(map, corner_x(corner, texel_x), corner_y(corner, texel_y), copy)]
+                    add_texel(drone_red, drone_green, drone_blue, solid, texel, corner_share(corner, texel_x, texel_y))
+                dim(red, green, blue, 1.0 - solid)
+                add_light(red, green, blue, DRONE_LIGHT, drone_red, drone_green, drone_blue)
+
+                // Those the spark would light are gold, and those that feed the charge pulse
+                // toward the player.
+                let charge = run_b[CHARGE]
+                let distance = apart(drone_b[drone + X], drone_b[drone + Y], run_b[PLAYER_X], run_b[PLAYER_Y])
+                let flying = run_b[PHASE] == FLYING
+                if flying and charge >= LEAST_CHARGE and distance < charge * SPARK_REACH
+                    let light = (red + green + blue) / 3.0
+                    red = light * 1.7 + 0.15
+                    green = light * 1.15 + 0.05
+                    blue = light * 0.25
+                if flying and charge < 1.0 and distance < CHARGE_RADIUS
+                    let pulse = fract(distance / 45.0 + run_b[TIME] * 1.6)
+                    add_light(red, green, blue, pulse * pulse, 0.35, 0.5, 0.5)
+                // Through a cracked shell the fire shows.
+                if kind == BRUTE and drone_b[drone + ROOT_X] > 0.0
+                    red += 0.45
+                    green += 0.18
+
+        // The fire and the bolts, and their soft light around them.
+        let ember = embers[pixel] as f32 / LIGHT_PARTS
+        let spot_x = pixel_x(pixel) / BLOOM_STEP as f32 - 0.5
+        let spot_y = pixel_y(pixel) / BLOOM_STEP as f32 - 0.5
+        var soft = 0.0
+        for corner in 0..4
+            let column = clamped(corner_x(corner, spot_x), BLOOM_ACROSS)
+            let row = clamped(corner_y(corner, spot_y), BLOOM_DOWN)
+            soft += bloom[row * BLOOM_ACROSS + column] * corner_share(corner, spot_x, spot_y) * BLOOM
+        add_light(red, green, blue, ember, 1.3, 0.85, 0.2 + ember * 0.4)
+        add_light(red, green, blue, soft, 1.2, 0.5 + soft * 0.35, 0.08 + soft * 0.2)
+
+        paint[base] = red
+        paint[base + 1] = green
+        paint[base + 2] = blue
+        paint[base + 3] = drone_depth
+
+    // The player, the Grounder, and every sign: the reach of things, the warnings, the plates
+    // and the charge around the ship, the hint to press, and the rim.
+    forall pixel in 0..PIXELS
+        let base = pixel * CHANNELS
+        let phase = run_b[PHASE]
         let zoom = run_b[ZOOM]
         let edge = 1.0 / zoom
-        let right = in_arena((pixel % SCREEN_WIDTH) as f32 + 0.5, run_b[CAMERA_X], zoom, SCREEN_WIDTH)
-        let below = in_arena((pixel / SCREEN_WIDTH) as f32 + 0.5, run_b[CAMERA_Y], zoom, SCREEN_HEIGHT)
-        let high = ground[pixel * CHANNELS + 3]
-        let depth = below + high * LIFT
-        // The point of the map this pixel shows, and the one at
-        // the height the player flies at.
+        let right = in_arena(pixel_x(pixel), run_b[CAMERA_X], zoom, SCREEN_WIDTH)
+        let below = in_arena(pixel_y(pixel), run_b[CAMERA_Y], zoom, SCREEN_HEIGHT)
+        let high = ground[base + 3]
+        let on_floor = flag(high == 0.0)
+        // The point of the map this pixel shows, and the one at the height the player flies at.
         let x = floor_x(right, below) + lean(high)
         let y = floor_y(right, below) + lean(high)
         let air_x = floor_x(right, below) + lean(PLAYER_HOVER)
         let air_y = floor_y(right, below) + lean(PLAYER_HOVER)
         let player_x = run_b[PLAYER_X]
         let player_y = run_b[PLAYER_Y]
-        let distance = apart(x, y, player_x, player_y)
-        let on_floor = 1.0 if high == 0.0 else 0.0
-        let map = run_b[MAP] as int
-        let base = pixel * CHANNELS
-        var red = ground[base]
-        var green = ground[base + 1]
-        var blue = ground[base + 2]
+        let from_ship = apart(air_x, air_y, player_x, player_y)
+        let still = is_set(run_b[STILL])
+        let wrecked = phase == OVER and run_b[PLATES] <= 0.0
+        var red = paint[base]
+        var green = paint[base + 1]
+        var blue = paint[base + 2]
 
-        // The rail lights up before the train comes.
-        let train = run_b[TRAIN]
-        let warned = train > TRAIN_EVERY - TRAIN_WARNING and fract(train * 4.0) < 0.6
-        if warned and high == 0.0 and abs(y - run_b[TRACK]) < TRAIN_HALF_WIDTH
-            red = red * 1.8 + 0.12
-            green = green * 1.3 + 0.02
-
-        // A drone's shadow lies on the floor below it.
-        let above = pixel - (DRONE_HOVER * LIFT * zoom) as int * SCREEN_WIDTH
-        if high == 0.0 and above >= 0 and bodies[max(above, 0)] > 0
-            red *= 0.4
-            green *= 0.4
-            blue *= 0.4
-
-        // The drone in front, unless a stack hides it. A shard is a flat colour.
-        let number = bodies[pixel] as int % BODY_DRONES
-        let is_shard = number >= DRONES
-        if is_shard
-            let look = number - DRONES
-            let of_mite = look / SHADES == MITE
-            red = (MITE_RED[map] if of_mite else SHARD_RED[look / SHADES]) * look_light(look)
-            green = (MITE_GREEN[map] if of_mite else SHARD_GREEN[look / SHADES]) * look_light(look)
-            blue = (MITE_BLUE[map] if of_mite else SHARD_BLUE[look / SHADES]) * look_light(look)
-        let drone = min(number, DRONES - 1) * DRONE_FIELDS
-        let drone_ground = down(drone_b[drone + X], drone_b[drone + Y])
-        let kind = kind_of(drone / DRONE_FIELDS, run_b[WAVE] as int)
-        let drone_size = kind_size(kind)
-        // A drone at a wall stands in front of it with its whole width.
-        let has_drone = bodies[pixel] > 0 and not is_shard and (high == 0.0 or depth <= drone_ground + drone_size * 0.35)
-        let drone_depth = drone_ground if has_drone else 0.0
-        let drone_copy = level_for(DRONE_TEXELS as f32 / (drone_size * zoom))
-        var drone_u = (right - across(drone_b[drone + X], drone_b[drone + Y])) / drone_size + 0.5
-        var drone_v = (below - drone_ground + DRONE_HOVER * LIFT) / drone_size + 0.5
-        if drone_size * zoom < SPECK
-            drone_u = GLINT_X
-            drone_v = GLINT_Y
-        let drone_x = (drone_u * DRONE_TEXELS as f32 + kind_art_x(kind) as f32) / level_divisor(drone_copy) as f32 - 0.5
-        let drone_y = (drone_v * DRONE_TEXELS as f32 + DRONE_ART_Y[map] as f32) / level_divisor(drone_copy) as f32 - 0.5
-        var drone_red = 0.0
-        var drone_green = 0.0
-        var drone_blue = 0.0
-        var drone_solid = 0.0
-        // TODO: put the loop inside an `if` when that works in kernels.
-        let drone_corners = 4 if has_drone else 0
-        for corner in 0..drone_corners
-            let step_x = (corner % 2) as f32
-            let step_y = (corner / 2) as f32
-            let colour = art[texel_at(map, (floor(drone_x) + step_x) as int, (floor(drone_y) + step_y) as int, drone_copy)]
-            let share = channel(colour, 3) * (1.0 - abs(step_x - fract(drone_x))) * (1.0 - abs(step_y - fract(drone_y)))
-            drone_red += channel(colour, 0) * share
-            drone_green += channel(colour, 1) * share
-            drone_blue += channel(colour, 2) * share
-            drone_solid += share
-        red = red * (1.0 - drone_solid) + drone_red * DRONE_LIGHT
-        green = green * (1.0 - drone_solid) + drone_green * DRONE_LIGHT
-        blue = blue * (1.0 - drone_solid) + drone_blue * DRONE_LIGHT
-        // The drones that feed the charge pulse toward the player, and those the spark
-        // would light are gold.
-        let drone_distance = apart(drone_b[drone + X], drone_b[drone + Y], player_x, player_y)
-        let flying = run_b[PHASE] == FLYING
-        if has_drone and flying and run_b[CHARGE] >= LEAST_CHARGE and drone_distance < run_b[CHARGE] * SPARK_REACH
-            let light = (red + green + blue) / 3.0
-            red = light * 1.7 + 0.15
-            green = light * 1.15 + 0.05
-            blue = light * 0.25
-        if has_drone and flying and run_b[CHARGE] < 1.0 and drone_distance < CHARGE_RADIUS
-            let pulse = fract(drone_distance / 45.0 + run_b[TIME] * 1.6)
-            red += pulse * pulse * 0.35
-            green += pulse * pulse * 0.5
-            blue += pulse * pulse * 0.5
-        // Through a cracked shell the fire shows.
-        if has_drone and kind == BRUTE and drone_b[drone + ROOT_X] > 0.0
-            red += 0.45
-            green += 0.18
-
-        let ember = embers[pixel] as f32 / LIGHT_PARTS
-        var soft = 0.0
-        let spot_x = ((pixel % SCREEN_WIDTH) as f32 + 0.5) / BLOOM_STEP as f32 - 0.5
-        let spot_y = ((pixel / SCREEN_WIDTH) as f32 + 0.5) / BLOOM_STEP as f32 - 0.5
-        for corner in 0..4
-            let step_x = (corner % 2) as f32
-            let step_y = (corner / 2) as f32
-            let share = (1.0 - abs(step_x - fract(spot_x))) * (1.0 - abs(step_y - fract(spot_y)))
-            let column = clamp(floor(spot_x) + step_x, 0.0, BLOOM_ACROSS as f32 - 1.0) as int
-            let row = clamp(floor(spot_y) + step_y, 0.0, BLOOM_DOWN as f32 - 1.0) as int
-            soft += bloom[row * BLOOM_ACROSS + column] * share
-        soft *= BLOOM
-        red += ember * 1.3 + soft * 1.2
-        green += ember * 0.85 + soft * (0.5 + soft * 0.35)
-        blue += ember * ember * 0.4 + ember * 0.2 + soft * (0.08 + soft * 0.2)
-
-        // The shock ring of a discharge. It grows, or only fades for a player who asked
-        // for less motion.
+        // The shock ring of a discharge. It grows, or only fades for a player who asked for
+        // less motion.
         let shock = run_b[FIRED] / RING_SECONDS
-        if shock < 1.0 and run_b[PHASE] != WAITING
-            let from_ship = apart(air_x, air_y, player_x, player_y)
-            let grown = 1.0 if run_b[STILL] == 1.0 else sqrt(shock)
+        if shock < 1.0 and phase != WAITING
+            let grown = 1.0 if still else sqrt(shock)
             let ring = band(from_ship, run_b[REACHED] * grown, 2.0, 14.0) * (1.0 - shock)
-            red += ring * 1.3
-            green += ring * 0.8
-            blue += ring * 0.45
+            add_light(red, green, blue, ring, 1.3, 0.8, 0.45)
 
         // The ship goes up in a ball of fire.
-        let wrecked = run_b[PHASE] == OVER and run_b[PLATES] <= 0.0
         let burst = run_b[CLOCK] / FIREBALL_SECONDS
         if wrecked and burst < 1.0
             let grown = mix(0.35, 1.0, sqrt(burst)) * FIREBALL
-            let fire = falloff(apart(air_x, air_y, player_x, player_y), grown) * (1.0 - burst) * (0.6 if run_b[STILL] == 1.0 else 2.4)
-            red += fire * 1.4
-            green += fire * 0.8
-            blue += fire * 0.35
+            let fire = falloff(from_ship, grown) * (1.0 - burst) * (0.6 if still else 2.4)
+            add_light(red, green, blue, fire, 1.4, 0.8, 0.35)
 
         // The streak that shows where the Darters will fly.
-        if run_b[DART] > DART_EVERY - DART_WARNING and run_b[PHASE] == FLYING
+        if phase == FLYING and is_announced(run_b[DART], DART_EVERY, DART_WARNING)
             let ahead_x = cos(run_b[DART_ANGLE]) * DART_RUNOUT
             let ahead_y = sin(run_b[DART_ANGLE]) * DART_RUNOUT
-            let middle_x = run_b[DART_X]
-            let middle_y = run_b[DART_Y]
-            let off = from_line(x, y, middle_x - ahead_x, middle_y - ahead_y, middle_x + ahead_x, middle_y + ahead_y)
+            let aim_x = run_b[DART_X]
+            let aim_y = run_b[DART_Y]
+            let off = from_line(x, y, aim_x - ahead_x, aim_y - ahead_y, aim_x + ahead_x, aim_y + ahead_y)
             let streak = band(off, 0.0, DART_SPACING * DART_ABREAST as f32 * 0.5, edge) * 0.35
-            red = mix(red, 1.0, streak)
-            green = mix(green, 0.25, streak)
-            blue = mix(blue, 0.6, streak)
+            tint(red, green, blue, streak, 1.0, 0.25, 0.6)
 
         // The Grounder's ring, and on it an arc for the shots it can still take.
         if run_b[GROUNDER] > 0.0
             let wave = run_b[WAVE] as int
             let off = apart(x, y, run_b[GROUNDER_X], run_b[GROUNDER_Y])
-            let share = run_b[GROUNDER] / grounder_life(wave)
-            let turn = atan2(y - run_b[GROUNDER_Y], x - run_b[GROUNDER_X]) / (2.0 * PI as f32) + 0.5
-            let ring = band(off, grounder_ring(wave), 3.0 if turn < share else 1.0, edge) * on_floor
-            let field = 0.12 * on_floor if off < grounder_ring(wave) else 0.0
-            red = mix(red, 0.75, max(ring, field))
-            green = mix(green, 0.45, max(ring, field))
-            blue = mix(blue, 1.0, max(ring, field))
+            let turn = turn_at(x - run_b[GROUNDER_X], y - run_b[GROUNDER_Y])
+            let width = 3.0 if turn < run_b[GROUNDER] / grounder_life(wave) else 1.0
+            let ring = band(off, grounder_ring(wave), width, edge)
+            let field = 0.12 if off < grounder_ring(wave) else 0.0
+            tint(red, green, blue, max(ring, field) * on_floor, 0.75, 0.45, 1.0)
 
         // The two sprites, the Grounder and the player, unless something stands in front.
         for sprite in 0..2
             let is_player = sprite == 1
             let stands_x = player_x if is_player else run_b[GROUNDER_X]
             let stands_y = player_y if is_player else run_b[GROUNDER_Y]
-            let ground = down(stands_x, stands_y)
-            let present = run_b[PHASE] != WAITING if is_player else run_b[GROUNDER] > 0.0
+            let depth = down(stands_x, stands_y)
             var size f32 = PLAYER_SIZE
             var texels = SHIP_TEXELS
             var art_x = ship_art_x(run_b[SHIP] as int)
@@ -1924,295 +1656,268 @@ gpu frame
                 art_x = GROUNDER_ART_X
                 art_y = GROUNDER_ART_Y
                 lifted = size * 0.3
-            if is_player and wrecked: lifted *= fallen(run_b[CLOCK])
-            let turned = (run_b[FACING] if is_player else 1.0) as f32
+            else if wrecked
+                lifted *= fallen(run_b[CLOCK])
+            let turned = run_b[FACING] if is_player else 1.0
             let u = (right - across(stands_x, stands_y)) / size * turned + 0.5
-            let v = (below - ground + lifted) / size + 0.5
-            let hidden = high > 0.0 and depth > ground
-            let clear = drone_depth < ground and (is_player or not hidden)
-            let drawn = present and clear and u > 0.0 and u < 1.0 and v > 0.0 and v < 1.0
-            let copy = level_for(texels as f32 / (size * zoom))
-            let texel_x = (u * texels as f32 + art_x as f32) / level_divisor(copy) as f32 - 0.5
-            let texel_y = (v * texels as f32 + art_y as f32) / level_divisor(copy) as f32 - 0.5
-            // The player shines through what stands in front of it.
-            let shown = (0.55 if hidden else 1.0) as f32
-            var sprite_red = 0.0
-            var sprite_green = 0.0
-            var sprite_blue = 0.0
-            var solid = 0.0
-            // TODO: put the loop inside an `if` when that works in kernels.
-            let corners = 4 if drawn else 0
-            for corner in 0..corners
-                let step_x = (corner % 2) as f32
-                let step_y = (corner / 2) as f32
-                let colour = art[texel_at(SHIP_SHEET, (floor(texel_x) + step_x) as int, (floor(texel_y) + step_y) as int, copy)]
-                let share = channel(colour, 3) * shown * (1.0 - abs(step_x - fract(texel_x))) * (1.0 - abs(step_y - fract(texel_y)))
-                sprite_red += channel(colour, 0) * share
-                sprite_green += channel(colour, 1) * share
-                sprite_blue += channel(colour, 2) * share
-                solid += share
-            // A hit turns the ship red for a moment. A destroyed one is burned black.
-            let hot = (run_b[HURT] * 0.8 * solid if is_player and not wrecked else 0.0) as f32
-            let lit = (0.3 if is_player and wrecked else SPRITE_LIGHT) as f32
-            red = red * (1.0 - solid) + sprite_red * lit + hot
-            green = green * (1.0 - solid) + sprite_green * lit + hot * 0.15
-            blue = blue * (1.0 - solid) + sprite_blue * lit + hot * 0.1
+            let v = (below - depth + lifted) / size + 0.5
+            let present = phase != WAITING if is_player else run_b[GROUNDER] > 0.0
+            // The player shines through a stack that stands in front.
+            let hidden = not is_clear(high, below, depth)
+            let clear = paint[base + 3] < depth and (is_player or not hidden)
+            if present and clear and u > 0.0 and u < 1.0 and v > 0.0 and v < 1.0
+                let copy = level_for(texels as f32 / (size * zoom))
+                let texel_x = in_copy(u * texels as f32 + art_x as f32, copy)
+                let texel_y = in_copy(v * texels as f32 + art_y as f32, copy)
+                let shown = 0.55 if hidden else 1.0
+                var sprite_red = 0.0
+                var sprite_green = 0.0
+                var sprite_blue = 0.0
+                var solid = 0.0
+                for corner in 0..4
+                    let texel = art[texel_at(SHIP_SHEET, corner_x(corner, texel_x), corner_y(corner, texel_y), copy)]
+                    let share = corner_share(corner, texel_x, texel_y) * shown
+                    add_texel(sprite_red, sprite_green, sprite_blue, solid, texel, share)
+                // A destroyed ship is burned black. A hit turns it red for a moment.
+                let burned_out = is_player and wrecked
+                let lit f32 = 0.3 if burned_out else SPRITE_LIGHT
+                dim(red, green, blue, 1.0 - solid)
+                add_light(red, green, blue, lit, sprite_red, sprite_green, sprite_blue)
+                if is_player and not burned_out
+                    add_light(red, green, blue, run_b[HURT] * 0.8 * solid, 1.0, 0.15, 0.1)
 
-        // The hot beam, and before it burns the thin ray that shows where it will start.
-        if run_b[SWEEP] > SWEEP_EVERY - SWEEP_WARNING
+        // The hot beam, and before it burns the thin ray and the closing ring that show where
+        // it will start.
+        if is_announced(run_b[SWEEP], SWEEP_EVERY, SWEEP_WARNING)
             let spot_across = across(run_b[HOT_X], run_b[HOT_Y])
             let spot_down = down(run_b[HOT_X], run_b[HOT_Y])
             let burns = run_b[HOT] > 0.0
-            let off = from_line(right, below, spot_across, spot_down, spot_across - BEAM_SIDE, spot_down - BEAM_HEIGHT)
             let from_spot = apart(x, y, run_b[HOT_X], run_b[HOT_Y])
-            let closing = SWEEP_REACH * mix(2.5, 1.0, clamp((run_b[SWEEP] - SWEEP_EVERY) / SWEEP_WARNING + 1.0, 0.0, 1.0))
-            let aimed = band(from_spot, closing, 2.0, edge) * on_floor * (0.0 if burns else 0.9)
+            if is_clear(high, below, spot_down)
+                let sky_across = spot_across - BEAM_SIDE
+                let sky_down = spot_down - BEAM_HEIGHT
+                let ray = beam_light(from_line(right, below, spot_across, spot_down, sky_across, sky_down), burns)
+                add_light(red, green, blue, ray, 1.3, 0.95, 0.6)
             let pool = falloff(from_spot, max(run_b[HOT], 1.0) * 1.3) * 1.5
-            let ray = (0.0 if high > 0.0 and depth > spot_down else beam_light(off, burns)) as f32
-            red += ray * 1.3 + pool * 1.4 + aimed
-            green += ray * 0.95 + pool * 0.8 + aimed * 0.6
-            blue += ray * 0.6 + pool * 0.3 + aimed * 0.15
+            add_light(red, green, blue, pool, 1.4, 0.8, 0.3)
+            if not burns
+                let begun = clamp((run_b[SWEEP] - SWEEP_EVERY) / SWEEP_WARNING + 1.0, 0.0, 1.0)
+                let ring = band(from_spot, SWEEP_REACH * mix(2.5, 1.0, begun), 2.0, edge)
+                add_light(red, green, blue, ring * on_floor * 0.9, 1.0, 0.6, 0.15)
 
-        // Around the player an arc for each armour plate and the ram, and on the floor the
-        // reach of the spark the charge would buy right now.
-        if run_b[PHASE] != WAITING and not wrecked
+        // Around the ship.
+        if phase != WAITING and not wrecked
             let levels = run_b[LEVELS] as int
-            let around = apart(air_x, air_y, player_x, player_y)
-            let turn = (atan2(air_y - player_y, air_x - player_x) / (2.0 * PI as f32) + 0.5) * most_plates(level(levels, PLATING))
-            let blink = 0.4 if run_b[SAFE] > 0.0 and fract(run_b[SAFE] * 8.0) < 0.5 else 1.0
-            let plate = if turn < run_b[PLATES] and fract(turn) > 0.08
-                band(around, PLAYER_SIZE * 0.6, 1.5, edge)
-            else
-                0.0
-            let ram = if run_b[RAMMING] > 0.0
-                band(around, PLAYER_SIZE * 0.7, run_b[RAMMING] * 3.0, edge)
-            else
-                0.0
-            let ready = 0.8 if run_b[CHARGE] >= LEAST_CHARGE else 0.3
-            let in_reach = distance < run_b[CHARGE] * SPARK_REACH and run_b[CHARGE] >= LEAST_CHARGE
-            let reach = max(band(distance, run_b[CHARGE] * SPARK_REACH, 1.5, edge) * ready, 0.1 if in_reach else 0.0) * on_floor
-            // The charge is a gold arc that closes around the ship, and beats once it is full.
-            let filled = 1.0 - fract(atan2(air_x - player_x + player_y - air_y, air_x - player_x + air_y - player_y) / (2.0 * PI as f32) + 0.5)
-            let beat = 1.0 if run_b[CHARGE] < 1.0 else 0.6 + 0.4 * cos(run_b[TIME] * 12.0)
-            let gauge = band(around, PLAYER_SIZE * 0.78, 2.2, edge) * (beat if filled < run_b[CHARGE] else 0.12)
-            let mine = if run_b[MINED] > 0.0
-                band(apart(x, y, run_b[MINE_X], run_b[MINE_Y]), 12.0, 3.0, edge) * on_floor
-            else
-                0.0
-            let shot = if run_b[GUN] < 0.05 and run_b[PHASE] == FLYING
-                band(from_line(air_x, air_y, player_x, player_y, run_b[SHOT_X], run_b[SHOT_Y]), 0.0, 1.0, edge)
-            else
-                0.0
-            // The gun flashes at the side of the ship it fires from.
-            let aim = max(apart(player_x, player_y, run_b[SHOT_X], run_b[SHOT_Y]), 0.01)
-            let muzzle_x = player_x + (run_b[SHOT_X] - player_x) / aim * PLAYER_SIZE * 0.4
-            let muzzle_y = player_y + (run_b[SHOT_Y] - player_y) / aim * PLAYER_SIZE * 0.4
-            let muzzle = if run_b[GUN] < 0.05 and run_b[PHASE] == FLYING
-                falloff(apart(air_x, air_y, muzzle_x, muzzle_y), 13.0)
-            else
-                0.0
-            let flash = max(0.0, 1.0 - run_b[FIRED] / FLASH_SECONDS)
-            let tracer = if flash > 0.0 and level(levels, TRACER) > 0
-                band(from_line(air_x, air_y, player_x, player_y, run_b[BEAM_X], run_b[BEAM_Y]), 0.0, 4.0, edge) * flash
-            else
-                0.0
-            let white = plate * blink
-            let shine = max(max(reach, mine), max(max(shot, muzzle), max(tracer, ram)))
-            // The last plate is red.
+            let charge = run_b[CHARGE]
+            let distance = apart(x, y, player_x, player_y)
+
+            // An arc for each plate. They blink while nothing hurts the ship, and the last one
+            // is red.
+            let place = turn_at(air_x - player_x, air_y - player_y) * most_plates(level(levels, PLATING))
+            var plate = 0.0
+            if place < run_b[PLATES] and fract(place) > 0.08: plate = band(from_ship, PLAYER_SIZE * 0.6, 1.5, edge)
+            if run_b[SAFE] > 0.0 and fract(run_b[SAFE] * 8.0) < 0.5: plate *= 0.4
             let danger = 0.75 if run_b[PLATES] <= 1.0 else 0.0
-            red = mix(red, 1.0, max(white, shine))
-            green = mix(green, 1.0 - danger * white, max(white, shine * 0.8))
-            blue = mix(blue, 1.0 - danger * white, max(white, ram))
-            red = mix(red, 1.0, gauge)
-            green = mix(green, 0.72, gauge)
-            blue = mix(blue, 0.2, gauge)
+            var ram = 0.0
+            if run_b[RAMMING] > 0.0: ram = band(from_ship, PLAYER_SIZE * 0.7, run_b[RAMMING] * 3.0, edge)
+
+            // On the floor the reach of the spark the charge would buy right now, and the mine.
+            let ready = charge >= LEAST_CHARGE
+            let reach = band(distance, charge * SPARK_REACH, 1.5, edge) * (0.8 if ready else 0.3)
+            let field = 0.1 if ready and distance < charge * SPARK_REACH else 0.0
+            var mine = 0.0
+            if run_b[MINED] > 0.0: mine = band(apart(x, y, run_b[MINE_X], run_b[MINE_Y]), 12.0, 3.0, edge)
+            var shine = max(max(reach, field), mine) * on_floor
+
+            // A shot, with a flash at the side of the ship it leaves, and a tracer.
+            if phase == FLYING and run_b[GUN] < 0.05
+                let aim = max(apart(player_x, player_y, run_b[SHOT_X], run_b[SHOT_Y]), 0.01)
+                let muzzle_x = player_x + (run_b[SHOT_X] - player_x) / aim * PLAYER_SIZE * 0.4
+                let muzzle_y = player_y + (run_b[SHOT_Y] - player_y) / aim * PLAYER_SIZE * 0.4
+                let off = from_line(air_x, air_y, player_x, player_y, run_b[SHOT_X], run_b[SHOT_Y])
+                shine = max(shine, band(off, 0.0, 1.0, edge))
+                shine = max(shine, falloff(apart(air_x, air_y, muzzle_x, muzzle_y), 13.0))
+            let flash = 1.0 - run_b[FIRED] / FLASH_SECONDS
+            if flash > 0.0 and level(levels, TRACER) > 0
+                let off = from_line(air_x, air_y, player_x, player_y, run_b[BEAM_X], run_b[BEAM_Y])
+                shine = max(shine, band(off, 0.0, 4.0, edge) * flash)
+            shine = max(shine, ram)
+            red = mix(red, 1.0, max(plate, shine))
+            green = mix(green, 1.0 - danger * plate, max(plate, shine * 0.8))
+            blue = mix(blue, 1.0 - danger * plate, max(plate, ram))
+
+            // The charge is a gold arc that closes around the ship from below, and beats once
+            // it is full.
+            let filled = 1.0 - turn_at(air_x - player_x + air_y - player_y, air_x - player_x + player_y - air_y)
+            let beat = 1.0 if charge < 1.0 else 0.6 + 0.4 * cos(run_b[TIME] * 12.0)
+            let gauge = band(from_ship, PLAYER_SIZE * 0.78, 2.2, edge) * (beat if filled < charge else 0.12)
+            tint(red, green, blue, gauge, 1.0, 0.72, 0.2)
+
             // A lost plate throws the swarm back behind a red ring.
             let thrown = SAFE_SECONDS - run_b[SAFE]
             if run_b[HURT] > SCRATCH and thrown < SHOCK_SECONDS
                 let wall = band(distance, thrown * SHOCK_SPEED, 3.0, 16.0) * (1.0 - thrown / SHOCK_SECONDS)
-                red += wall * 1.4
-                green += wall * 0.2
-                blue += wall * 0.15
+                add_light(red, green, blue, wall, 1.4, 0.2, 0.15)
 
         // Press now: a mouse over the ship with its button blinking, or a hand that taps.
         if run_b[PROMPT] != 0.0
             let hint_x = (right - across(player_x, player_y)) * zoom / PIXELS_PER_POINT
-            let hint_y = (below - down(player_x, player_y) + PLAYER_HOVER * LIFT) * zoom / PIXELS_PER_POINT + 92.0
-            var body = from_box(hint_x, hint_y, 15.0, 22.0, 14.0)
-            var button = body < -3.0 and hint_x < -1.0 and hint_y < -3.0
-            var line = max(band(body, 0.0, 1.2, 1.0), band(from_line(hint_x, hint_y, 0.0, -20.0, 0.0, -2.0), 0.0, 0.8, 1.0))
+            let from_player = below - down(player_x, player_y) + PLAYER_HOVER * LIFT
+            let hint_y = from_player * zoom / PIXELS_PER_POINT + HINT_ABOVE
+            var body = 0.0
+            var line = 0.0
+            var button = false
             if run_b[PROMPT] == WITH_FINGER
-                let knuckle = min(from_line(hint_x, hint_y, 4.0, 3.0, 4.0, 8.0), from_line(hint_x, hint_y, 11.0, 4.0, 11.0, 8.0))
-                body = min(from_box(hint_x + 4.0, hint_y + 4.0, 5.0, 18.0, 5.0), from_box(hint_x - 4.0, hint_y - 11.0, 13.0, 12.0, 7.0))
-                button = body > 3.0 and hint_y < -6.0 and abs(apart(hint_x, hint_y, -4.0, -16.0) - 13.0) < 1.8
-                line = max(band(body, 0.0, 1.2, 1.0), band(knuckle, 0.0, 0.8, 1.0))
-            let pressed = 1.0 if fract(run_b[TIME] * 2.0) < 0.5 else 0.15
-            let lit = max(line, pressed if button else 0.0)
-            let back = 0.6 if body < 0.0 else 0.0
-            red = mix(red * (1.0 - back), 1.0, lit)
-            green = mix(green * (1.0 - back), 1.0 if line >= pressed else 0.75, lit)
-            blue = mix(blue * (1.0 - back), 1.0 if line >= pressed else 0.25, lit)
+                finger_hint(hint_x, hint_y, body, line, button)
+            else
+                mouse_hint(hint_x, hint_y, body, line, button)
+            let blink = 1.0 if fract(run_b[TIME] * 2.0) < 0.5 else 0.15
+            let lit = max(line, blink if button else 0.0)
+            let on_line = line >= blink
+            if body < 0.0: dim(red, green, blue, 0.4)
+            tint(red, green, blue, lit, 1.0, 1.0 if on_line else 0.75, 1.0 if on_line else 0.25)
 
-        if map == UNDERCITY and run_b[STILL] == 0.0
+        if run_b[MAP] as int == UNDERCITY and not still
             let drops = rain((pixel % SCREEN_WIDTH) as f32, (pixel / SCREEN_WIDTH) as f32, run_b[TIME])
-            red += drops * 0.7
-            green += drops * 0.9
-            blue += drops
+            add_light(red, green, blue, drops, 0.7, 0.9, 1.0)
 
         // The rim of the picture: red after a hit, and gold beats when the finale is near.
-        let rim_x = abs((pixel % SCREEN_WIDTH) as f32 / SCREEN_WIDTH as f32 - 0.5) * 2.0
-        let rim_y = abs((pixel / SCREEN_WIDTH) as f32 / SCREEN_HEIGHT as f32 - 0.5) * 2.0
-        let rim = clamp((max(rim_x, rim_y) - 0.72) / 0.28, 0.0, 1.0)
-        let hit = rim * rim * run_b[HURT] * 0.65
-        let left_seconds = WAVE_SECONDS - run_b[CLOCK]
-        let countdown = if run_b[PHASE] == FLYING and left_seconds < LAST_SECONDS
-            1.0 - fract(run_b[CLOCK])
-        else
-            0.0
-        let hurry = rim * rim * countdown * mix(0.6, 0.2, left_seconds / LAST_SECONDS)
-        red = mix(red, 0.9, hit) + hurry
-        green = mix(green, 0.05, hit) + hurry * 0.6
-        blue = mix(blue, 0.05, hit) + hurry * 0.15
-
-        scene[pixel * 3] = red
-        scene[pixel * 3 + 1] = green
-        scene[pixel * 3 + 2] = blue
-
-    // 16. Panels.
-    forall pixel in 0..PIXELS
-        let x = ((pixel % SCREEN_WIDTH) as f32 + 0.5) / PIXELS_PER_POINT
-        let y = ((pixel / SCREEN_WIDTH) as f32 + 0.5) / PIXELS_PER_POINT
-        let base = pixel * CHANNELS
-        var red = scene[pixel * 3]
-        var green = scene[pixel * 3 + 1]
-        var blue = scene[pixel * 3 + 2]
-        let phase = run_b[PHASE]
-        let flying = (phase == FLYING or phase == FINALE) and run_b[DEMO] < 0.5
-        let offering = run_b[OFFERING] > 0.5
-        let choosing = phase == CHOOSING and run_b[DEMO] < 0.5
-        let levels = run_b[LEVELS] as int
-        let crackle = 0 if run_b[STILL] == 1.0 else run_b[TICK] as int / 4
-
-        // The choices stand over a darker picture. The ship a press would choose
-        // stands in light.
-        let ship = ship_under(x, y)
-        let chosen_ship = ship == run_b[POINTED] as int
-        let asking = run_b[COUNT] > 0.0 and run_b[COUNT] < CONTINUE_SECONDS
-        if offering or choosing or asking
-            red *= 0.3
-            green *= 0.3
-            blue *= 0.3
-        if offering and ship != NO_SHIP
-            let lamp = falloff(apart(x, y, shown_x(ship), SHIP_TOP + SHOWN_MIDDLE), SHOWN_SIZE * 0.75) * (0.55 if chosen_ship else 0.1)
-            red += lamp
-            green += lamp * 0.62
-            blue += lamp * 0.25
-
-        // The card this pixel is on, what it offers, and the card under the pointer.
-        let card = card_under(x, y)
-        let upgrade = offered(levels, max(card, 0), run_b[DRAW] as int) if choosing else 0
-        let chosen_card = card_under(frame.mouse_x * SCREEN_WIDTH as f32 / PIXELS_PER_POINT, frame.mouse_y * SCREEN_HEIGHT as f32 / PIXELS_PER_POINT)
-
-        var first_panel = 0
-        var end_panel = 0
-        if flying and near_meters(x, y): end_panel = PLATE_ICONS + most_plates(level(levels, PLATING)) as int
-        if offering
-            first_panel = LOGO if phase == WAITING else SHIP_ROW
-            end_panel = PICTURES
-        if choosing
-            first_panel = PICTURES
-            end_panel = PANELS
-        for panel in first_panel..end_panel
-            var piece = panel_piece(panel)
-            if piece == FRAME and panel - FRAMES == chosen_card: piece = GOLD_FRAME
-            let width = panel_width(panel)
-            let height = width * PIECE_HEIGHT[piece] as f32 / PIECE_WIDTH[piece] as f32
-            var u = (x - panel_left(panel)) / width
-            var v = (y - panel_top(panel)) / height
-            if is_turned(panel)
-                u = 1.0 - u
-                v = 1.0 - v
-            // A plate wears down from its top. One that was just lost glows.
-            let plate = (panel - PLATE_ICONS) as f32
-            let is_lost = piece == PLATE and plate == ceil(run_b[PLATES]) and run_b[HURT] > SCRATCH
-            if piece == PLATE and plate + 1.0 - v >= run_b[PLATES]: piece = BROKEN_PLATE
-            let empty = panel == CHAIN_INK and (run_b[CHAIN] == 0.0 or phase == FINALE)
-            let shown = u > 0.0 and u < 1.0 and v > 0.0 and v < 1.0 and not empty
-            var texel_x = u * PIECE_WIDTH[piece] as f32 - 0.5
-            var texel_y = v * PIECE_HEIGHT[piece] as f32 - 0.5
-            // The ships and the pictures of the upgrades stand side by side in the art.
-            var beside = 0
-            if piece == SHIP_ART: beside = panel - SHIP_ROW
-            if piece == PICTURE: beside = upgrade % PICTURES_ACROSS + upgrade / PICTURES_ACROSS * SHEET_WIDTH
-            let offset = beside * PIECE_WIDTH[piece] as int
-            // TODO: drop the cast when a conditional of constants can be an `f32`.
-            let light = (0.6 if piece == SHIP_ART and not chosen_ship else 1.0) as f32
-            var solid = 0.0
-            var piece_red = 0.0
-            var piece_green = 0.0
-            var piece_blue = 0.0
-            // TODO: put the loop inside an `if` when that works in kernels.
-            let corners = 4 if shown else 0
-            for corner in 0..corners
-                let step_x = (corner % 2) as f32
-                let step_y = (corner / 2) as f32
-                let colour = art[piece_texel(piece, floor(texel_x) + step_x, floor(texel_y) + step_y) + offset]
-                let share = channel(colour, 3) * (1.0 - abs(step_x - fract(texel_x))) * (1.0 - abs(step_y - fract(texel_y)))
-                piece_red += channel(colour, 0) * share
-                piece_green += channel(colour, 1) * share
-                piece_blue += channel(colour, 2) * share
-                solid += share
-            red = min(red, 1.0) * (1.0 - solid) + piece_red * light + (solid * run_b[HURT] if is_lost else 0.0)
-            green = min(green, 1.0) * (1.0 - solid) + piece_green * light
-            blue = min(blue, 1.0) * (1.0 - solid) + piece_blue * light
-
-        // The lightning in the tubes: how far the wave has come, and the charge.
-        if flying and near_meters(x, y)
-            let tube = CLOCK_TUBE if y < 360.0 else CHARGE_TUBE
-            let width = panel_width(tube)
-            let height = width * PIECE_HEIGHT[panel_piece(tube)] as f32 / PIECE_WIDTH[panel_piece(tube)] as f32
-            let u = (x - panel_left(tube)) / width
-            let v = (y - panel_top(tube)) / height
-            let passed = 1.0 if phase == FINALE else run_b[CLOCK] / WAVE_SECONDS
-            let filled = passed if tube == CLOCK_TUBE else run_b[CHARGE]
-            if in_glass(u, v)
-                let along = along_glass(u)
-                let light = tube_light(along, v, filled, tube * 8, crackle)
-                // Gold where it is newest. The clock starts in cyan.
-                let gold = clamp(along / max(filled, 0.01), 0.0, 1.0) if tube == CLOCK_TUBE else 1.0
-                red += light * mix(0.15, 1.0, gold)
-                green += light * mix(0.75, 0.68, gold)
-                blue += light * mix(0.9, 0.2, gold)
-            if tube == CHARGE_TUBE and filled >= 1.0
-                let away = from_box(x - 640.0, y - panel_top(tube) - height * 0.5, width * 0.38, height * 0.36, 5.0)
-                let beat = 0.6 + 0.4 * cos(run_b[TIME] * 12.0)
-                let around = exp(max(away, 0.0) * -0.12) * beat * 0.7 if away > 0.0 else 0.0
-                red += around
-                green += around * 0.68
-                blue += around * 0.2
-
-        // Lightning runs around the chosen card, and pips on each card show the levels:
-        // those the player has, and blinking the one it would add.
-        if choosing and chosen_card != NO_CARD
-            let from_x = x - CARDS_LEFT - chosen_card as f32 * CARD_STRIDE - CARD_WIDTH * 0.5
-            let from_y = y - CARD_TOP - CARD_HEIGHT * 0.5
-            let away = from_box(from_x, from_y, CARD_WIDTH * 0.5, CARD_HEIGHT * 0.5, 14.0)
-            if away > -10.0 and away < 60.0
-                let light = card_light(away, atan2(from_y, from_x) / (2.0 * PI as f32) + 0.5, crackle)
-                red += light
-                green += light * 0.72
-                blue += light * 0.25
-        if choosing and card != NO_CARD
-            let pip = pip_at(x - CARDS_LEFT - card as f32 * CARD_STRIDE, y - CARD_TOP)
-            let owned = level(levels, upgrade)
-            let blink = fract(run_b[TIME] * 2.0) < 0.5
-            let lit = pip < owned or pip == owned and blink
-            if pip != NO_CARD
-                red = 1.0 if lit else 0.06
-                green = 0.8 if lit else 0.07
-                blue = 0.3 if lit else 0.12
+        let u = (pixel % SCREEN_WIDTH) as f32 / SCREEN_WIDTH as f32
+        let v = (pixel / SCREEN_WIDTH) as f32 / SCREEN_HEIGHT as f32
+        tint(red, green, blue, rim(u, v) * run_b[HURT] * 0.65, 0.9, 0.05, 0.05)
+        if phase == FLYING: add_light(red, green, blue, rim(u, v) * countdown(run_b[CLOCK]), 1.0, 0.6, 0.15)
 
         paint[base] = red
         paint[base + 1] = green
         paint[base + 2] = blue
         paint[base + 3] = 1.0
+
+    // The panels over the picture, where there are any: the meters of a flight, or the ships or
+    // the cards to choose from.
+    forall pixel in 0..PIXELS
+        let base = pixel * CHANNELS
+        let x = pixel_x(pixel) / PIXELS_PER_POINT
+        let y = pixel_y(pixel) / PIXELS_PER_POINT
+        let phase = run_b[PHASE]
+        let demo = is_set(run_b[DEMO])
+        let metered = (phase == FLYING or phase == FINALE) and not demo and near_meters(x, y)
+        let offering = is_set(run_b[OFFERING])
+        let choosing = phase == CHOOSING and not demo
+        let asking = run_b[COUNT] > 0.0 and run_b[COUNT] < CONTINUE_SECONDS
+        if metered or offering or choosing or asking
+            let levels = run_b[LEVELS] as int
+            let crackle = 0 if is_set(run_b[STILL]) else run_b[TICK] as int / 4
+            var red = paint[base]
+            var green = paint[base + 1]
+            var blue = paint[base + 2]
+
+            // The choices stand over a darker picture. The ship a press would choose stands
+            // in light.
+            let ship = ship_under(x, y)
+            let pointed_ship = run_b[POINTED] as int
+            if not metered: dim(red, green, blue, 0.3)
+            if offering and ship != NO_SHIP
+                let from_middle = apart(x, y, shown_x(ship), SHIP_TOP + SHOWN_MIDDLE)
+                let lamp = falloff(from_middle, SHOWN_SIZE * 0.75) * (0.55 if ship == pointed_ship else 0.1)
+                add_light(red, green, blue, lamp, 1.0, 0.62, 0.25)
+
+            // The card this pixel is on, what it offers, and the card under the pointer.
+            let card = card_under(x, y)
+            let upgrade = offered(levels, max(card, 0), run_b[DRAW] as int) if choosing else 0
+            let pointer_x = frame.mouse_x * SCREEN_WIDTH as f32 / PIXELS_PER_POINT
+            let pointer_y = frame.mouse_y * SCREEN_HEIGHT as f32 / PIXELS_PER_POINT
+            let pointed_card = card_under(pointer_x, pointer_y)
+
+            var first_panel = 0
+            var end_panel = 0
+            if metered: end_panel = PLATE_ICONS + most_plates(level(levels, PLATING)) as int
+            if offering
+                first_panel = LOGO if phase == WAITING else SHIP_ROW
+                end_panel = PICTURES
+            if choosing
+                first_panel = PICTURES
+                end_panel = PANELS
+            for panel in first_panel..end_panel
+                var piece = panel_piece(panel)
+                if piece == FRAME and panel - FRAMES == pointed_card: piece = GOLD_FRAME
+                var u = (x - panel_left(panel)) / panel_width(panel)
+                var v = (y - panel_top(panel)) / panel_height(panel)
+                if is_turned(panel)
+                    u = 1.0 - u
+                    v = 1.0 - v
+                let is_empty = panel == CHAIN_INK and (run_b[CHAIN] == 0.0 or phase == FINALE)
+                if u > 0.0 and u < 1.0 and v > 0.0 and v < 1.0 and not is_empty
+                    // A plate wears down from its top. One that was just lost glows.
+                    var glare = 0.0
+                    if piece == PLATE
+                        let plate = (panel - PLATE_ICONS) as f32
+                        if plate == ceil(run_b[PLATES]) and run_b[HURT] > SCRATCH: glare = run_b[HURT]
+                        if plate + 1.0 - v >= run_b[PLATES]: piece = BROKEN_PLATE
+                    // The ships and the pictures of the upgrades stand side by side in the art.
+                    var beside = 0
+                    var light = 1.0
+                    if piece == SHIP_ART
+                        beside = panel - SHIP_ROW
+                        if beside != pointed_ship: light = 0.6
+                    if piece == PICTURE: beside = upgrade % PICTURES_ACROSS + upgrade / PICTURES_ACROSS * SHEET_WIDTH
+                    let texel_x = u * PIECE_WIDTH[piece] as f32 - 0.5
+                    let texel_y = v * PIECE_HEIGHT[piece] as f32 - 0.5
+                    var piece_red = 0.0
+                    var piece_green = 0.0
+                    var piece_blue = 0.0
+                    var solid = 0.0
+                    for corner in 0..4
+                        let place = piece_texel(piece, corner_x(corner, texel_x), corner_y(corner, texel_y))
+                        let texel = art[place + beside * PIECE_WIDTH[piece] as int]
+                        let share = corner_share(corner, texel_x, texel_y)
+                        add_texel(piece_red, piece_green, piece_blue, solid, texel, share)
+                    red = min(red, 1.0) * (1.0 - solid) + piece_red * light + solid * glare
+                    green = min(green, 1.0) * (1.0 - solid) + piece_green * light
+                    blue = min(blue, 1.0) * (1.0 - solid) + piece_blue * light
+
+            // The lightning in the tubes: how far the wave has come, and the charge.
+            if metered
+                let tube = CLOCK_TUBE if y < 360.0 else CHARGE_TUBE
+                let width = panel_width(tube)
+                let height = panel_height(tube)
+                let u = (x - panel_left(tube)) / width
+                let v = (y - panel_top(tube)) / height
+                let passed = 1.0 if phase == FINALE else run_b[CLOCK] / WAVE_SECONDS
+                let filled = passed if tube == CLOCK_TUBE else run_b[CHARGE]
+                if in_glass(u, v)
+                    let along = along_glass(u)
+                    let light = tube_light(along, v, filled, tube * 8, crackle)
+                    // Gold where it is newest. The clock starts in cyan.
+                    let gold = if tube == CLOCK_TUBE
+                        clamp(along / max(filled, 0.01), 0.0, 1.0)
+                    else
+                        1.0
+                    add_light(red, green, blue, light, mix(0.15, 1.0, gold), mix(0.75, 0.68, gold), mix(0.9, 0.2, gold))
+                if tube == CHARGE_TUBE and filled >= 1.0
+                    let from_middle_y = y - panel_top(tube) - height * 0.5
+                    let away = from_box(x - 640.0, from_middle_y, width * 0.38, height * 0.36, 5.0)
+                    let beat = 0.6 + 0.4 * cos(run_b[TIME] * 12.0)
+                    if away > 0.0: add_light(red, green, blue, exp(away * -0.12) * beat * 0.7, 1.0, 0.68, 0.2)
+
+            // Lightning runs around the card under the pointer.
+            if choosing and pointed_card != NO_CARD
+                let from_x = x - card_left(pointed_card) - CARD_WIDTH * 0.5
+                let from_y = y - CARD_TOP - CARD_HEIGHT * 0.5
+                let away = from_box(from_x, from_y, CARD_WIDTH * 0.5, CARD_HEIGHT * 0.5, 14.0)
+                if away > -10.0 and away < 60.0
+                    let light = card_light(away, turn_at(from_x, from_y), crackle)
+                    add_light(red, green, blue, light, 1.0, 0.72, 0.25)
+            // Pips on each card show the levels: those the player has, and blinking the one it
+            // would add.
+            if choosing and card != NO_CARD
+                let pip = pip_at(x - card_left(card), y - CARD_TOP)
+                let owned = level(levels, upgrade)
+                let lit = pip < owned or pip == owned and fract(run_b[TIME] * 2.0) < 0.5
+                if pip != NO_CARD
+                    red = 1.0 if lit else 0.06
+                    green = 0.8 if lit else 0.07
+                    blue = 0.3 if lit else 0.12
+
+            paint[base] = red
+            paint[base + 1] = green
+            paint[base + 2] = blue

@@ -67,6 +67,10 @@ fn can_offer(levels int) bool
         if level(levels, upgrade) < HIGHEST_LEVEL: open += 1
     open >= OFFERS
 
+/// The left edge of `card`.
+fn card_left(card int) f32
+    CARDS_LEFT + card as f32 * CARD_STRIDE
+
 /// The card at a point of the screen, or `NO_CARD`.
 fn card_under(x f32, y f32) int
     let card = floor((x - CARDS_LEFT) / CARD_STRIDE)
