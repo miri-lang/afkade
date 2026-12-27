@@ -27,6 +27,14 @@ fn raising_one_upgrade_leaves_the_others_alone()
     assert_eq(level(levels, LURE), 0)
 
 @test
+fn the_upgrades_of_a_player_are_found_in_their_order()
+    let levels = raised(raised(raised(0, MINE), LEAP), MINE)
+    assert_eq(owned(levels, 0), LEAP)
+    assert_eq(owned(levels, 1), MINE)
+    assert_eq(owned(levels, 2), NO_UPGRADE)
+    assert_eq(owned(0, 0), NO_UPGRADE)
+
+@test
 fn levels_survive_being_kept_in_a_float()
     let levels = raised(all_but(LONG_ARC), LONG_ARC)
     assert_eq(levels as f32 as int, levels)

@@ -40,6 +40,7 @@ use local.fields
 use local.ground
 use local.kinds
 use local.light
+use local.loadout
 use local.maps
 use local.panels
 use local.run
@@ -99,6 +100,9 @@ const BLOOM_ACROSS = 320
 const BLOOM_DOWN = 180
 const BLOOM_SPOTS = BLOOM_ACROSS * BLOOM_DOWN
 const BLOOM_REACH = 14
+
+// The rows of the screen that the upgrades of the ship are in.
+const LOADOUT_PIXELS = LOADOUT_END * SCREEN_WIDTH
 
 gpu var run_a = Array<f32, RUN_FIELDS>()
 gpu var run_b = Array<f32, RUN_FIELDS>()
@@ -1854,12 +1858,11 @@ gpu frame
                         if plate == ceil(run_b[PLATES]) and run_b[HURT] > SCRATCH: glare = run_b[HURT]
                         if plate + 1.0 - v >= run_b[PLATES]: piece = BROKEN_PLATE
                     // The ships and the pictures of the upgrades stand side by side in the art.
-                    var beside = 0
+                    var beside = picture_offset(upgrade) if piece == PICTURE else 0
                     var light = 1.0
                     if piece == SHIP_ART
-                        beside = panel - SHIP_ROW
-                        if beside != pointed_ship: light = 0.6
-                    if piece == PICTURE: beside = upgrade % PICTURES_ACROSS + upgrade / PICTURES_ACROSS * SHEET_WIDTH
+                        beside = (panel - SHIP_ROW) * SHIP_TEXELS
+                        if panel - SHIP_ROW != pointed_ship: light = 0.6
                     let texel_x = u * PIECE_WIDTH[piece] as f32 - 0.5
                     let texel_y = v * PIECE_HEIGHT[piece] as f32 - 0.5
                     var piece_red = 0.0
@@ -1868,33 +1871,25 @@ gpu frame
                     var solid = 0.0
                     for corner in 0..4
                         let place = piece_texel(piece, corner_x(corner, texel_x), corner_y(corner, texel_y))
-                        let texel = art[place + beside * PIECE_WIDTH[piece] as int]
+                        let texel = art[place + beside]
                         let share = corner_share(corner, texel_x, texel_y)
                         add_texel(piece_red, piece_green, piece_blue, solid, texel, share)
                     red = min(red, 1.0) * (1.0 - solid) + piece_red * light + solid * glare
                     green = min(green, 1.0) * (1.0 - solid) + piece_green * light
                     blue = min(blue, 1.0) * (1.0 - solid) + piece_blue * light
 
-            // The lightning in the tubes: how far the wave has come, and the charge.
+            // The lightning in the tube is the charge.
             if metered
-                let tube = CLOCK_TUBE if y < 360.0 else CHARGE_TUBE
-                let width = panel_width(tube)
-                let height = panel_height(tube)
-                let u = (x - panel_left(tube)) / width
-                let v = (y - panel_top(tube)) / height
-                let passed = 1.0 if phase == FINALE else run_b[CLOCK] / WAVE_SECONDS
-                let filled = passed if tube == CLOCK_TUBE else run_b[CHARGE]
+                let width = panel_width(CHARGE_TUBE)
+                let height = panel_height(CHARGE_TUBE)
+                let u = (x - panel_left(CHARGE_TUBE)) / width
+                let v = (y - panel_top(CHARGE_TUBE)) / height
+                let filled = run_b[CHARGE]
                 if in_glass(u, v)
-                    let along = along_glass(u)
-                    let light = tube_light(along, v, filled, tube * 8, crackle)
-                    // Gold where it is newest. The clock starts in cyan.
-                    let gold = if tube == CLOCK_TUBE
-                        clamp(along / max(filled, 0.01), 0.0, 1.0)
-                    else
-                        1.0
-                    add_light(red, green, blue, light, mix(0.15, 1.0, gold), mix(0.75, 0.68, gold), mix(0.9, 0.2, gold))
-                if tube == CHARGE_TUBE and filled >= 1.0
-                    let from_middle_y = y - panel_top(tube) - height * 0.5
+                    let light = tube_light(along_glass(u), v, filled, CHARGE_TUBE * 8, crackle)
+                    add_light(red, green, blue, light, 1.0, 0.68, 0.2)
+                if filled >= 1.0
+                    let from_middle_y = y - panel_top(CHARGE_TUBE) - height * 0.5
                     let away = from_box(x - 640.0, from_middle_y, width * 0.38, height * 0.36, 5.0)
                     let beat = 0.6 + 0.4 * cos(run_b[TIME] * 12.0)
                     if away > 0.0: add_light(red, green, blue, exp(away * -0.12) * beat * 0.7, 1.0, 0.68, 0.2)
@@ -1910,10 +1905,11 @@ gpu frame
             // Pips on each card show the levels: those the player has, and blinking the one it
             // would add.
             if choosing and card != NO_CARD
-                let pip = pip_at(x - card_left(card), y - CARD_TOP)
-                let owned = level(levels, upgrade)
-                let lit = pip < owned or pip == owned and fract(run_b[TIME] * 2.0) < 0.5
-                if pip != NO_CARD
+                let from_middle = x - card_left(card) - CARD_WIDTH * 0.5
+                let pip = pip_at(from_middle, y - CARD_TOP - PIP_DEPTH, PIP_SIZE)
+                let has = level(levels, upgrade)
+                let lit = pip < has or pip == has and fract(run_b[TIME] * 2.0) < 0.5
+                if pip != NO_PIP
                     red = 1.0 if lit else 0.06
                     green = 0.8 if lit else 0.07
                     blue = 0.3 if lit else 0.12
@@ -1921,3 +1917,43 @@ gpu frame
             paint[base] = red
             paint[base + 1] = green
             paint[base + 2] = blue
+
+    // The upgrades the ship has, in flight and over the cards, where they help to choose.
+    forall pixel in 0..LOADOUT_PIXELS
+        let phase = run_b[PHASE]
+        let is_shown = (phase == FLYING or phase == FINALE or phase == CHOOSING) and not is_set(run_b[DEMO])
+        let levels = run_b[LEVELS] as int
+        let upgrade = owned(levels, badge_at(pixel)) if is_shown else NO_UPGRADE
+        if upgrade != NO_UPGRADE
+            let base = pixel * CHANNELS
+            let column = badge_x(pixel)
+            let row = badge_y(pixel)
+            let from_x = column as f32 + 0.5 - BADGE_WIDTH as f32 * 0.5
+            let from_y = row as f32 + 0.5
+            let half_height = BADGE_HEIGHT as f32 * 0.5
+            let away = from_box(from_x, from_y - half_height, BADGE_WIDTH as f32 * 0.5, half_height, BADGE_CORNER)
+            var red = 0.03
+            var green = 0.03
+            var blue = 0.06
+            if row < BADGE_WIDTH
+                red = 0.0
+                green = 0.0
+                blue = 0.0
+                var solid = 0.0
+                // Each pixel is the mean of the texels it covers.
+                for texel in 0..16
+                    let texel_x = column * TEXELS_PER_PIXEL + texel % TEXELS_PER_PIXEL
+                    let texel_y = row * TEXELS_PER_PIXEL + texel / TEXELS_PER_PIXEL
+                    let place = piece_texel(PICTURE, texel_x, texel_y) + picture_offset(upgrade)
+                    add_texel(red, green, blue, solid, art[place], 1.0 / 16.0)
+            let pip = pip_at(from_x, from_y - BADGE_PIP_DEPTH, BADGE_PIP)
+            if pip != NO_PIP
+                let lit = pip < level(levels, upgrade)
+                red = 1.0 if lit else 0.2
+                green = 0.8 if lit else 0.2
+                blue = 0.3 if lit else 0.28
+            tint(red, green, blue, band(away, -BADGE_RIM * 0.5, BADGE_RIM * 0.5, 1.0), 0.8, 0.55, 0.2)
+            let solid = clamp(0.5 - away, 0.0, 1.0)
+            paint[base] = mix(min(paint[base], 1.0), red, solid)
+            paint[base + 1] = mix(min(paint[base + 1], 1.0), green, solid)
+            paint[base + 2] = mix(min(paint[base + 2], 1.0), blue, solid)

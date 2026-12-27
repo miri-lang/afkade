@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) Viacheslav Shynkarenko
+
+use system.testing.{assert, assert_eq}
+use local.arena
+use local.loadout
+use local.panels
+use local.upgrades
+
+// The top right pixel of the first badge.
+const CORNER = (LOADOUT_MARGIN + 1) * SCREEN_WIDTH - LOADOUT_MARGIN - 1
+
+@test
+fn the_first_badge_is_in_the_corner_and_the_next_beside_it()
+    assert_eq(badge_at(CORNER), 0)
+    assert_eq(badge_at(CORNER - BADGE_STRIDE), 1)
+    assert_eq(badge_at(CORNER + BADGE_ROW * SCREEN_WIDTH), BADGES_ACROSS)
+
+@test
+fn there_is_no_badge_beside_the_loadout()
+    assert_eq(badge_at(CORNER + 1), NO_BADGE)
+    assert_eq(badge_at(CORNER - SCREEN_WIDTH), NO_BADGE)
+    assert_eq(badge_at(CORNER - BADGES_ACROSS * BADGE_STRIDE), NO_BADGE)
+
+@test
+fn the_loadout_has_room_for_every_upgrade()
+    let rows = (UPGRADES + BADGES_ACROSS - 1) / BADGES_ACROSS
+    assert_eq(LOADOUT_END, LOADOUT_MARGIN + (rows - 1) * BADGE_ROW + BADGE_HEIGHT)
+
+@test
+fn a_badge_ends_where_its_gap_begins()
+    assert_eq(badge_x(CORNER), BADGE_WIDTH - 1)
+    assert_eq(badge_x(CORNER - BADGE_WIDTH + 1), 0)
+    assert(badge_x(CORNER - BADGE_WIDTH) < 0)
+    assert_eq(badge_y(CORNER), 0)
+
+@test
+fn the_loadout_ends_above_the_chain()
+    assert(LOADOUT_END as f32 / PIXELS_PER_POINT < CHAIN_TOP)
+
+@test
+fn a_badge_shows_its_whole_picture()
+    assert_eq(BADGE_WIDTH * TEXELS_PER_PIXEL, PIECE_WIDTH[PICTURE] as int)

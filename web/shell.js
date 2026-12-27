@@ -121,12 +121,13 @@ function build(levels) {
 }
 
 // A card says what the upgrade does, or what it does together with one the player
-// already has. The game draws the levels.
+// already has. For one they have it names the level it buys. The game draws the levels.
 function describe(card, upgrade, levels) {
   const [name, effect] = UPGRADES[upgrade];
+  const owned = level(levels, upgrade);
   const partner = { [TRACER]: MINE, [MINE]: TRACER }[upgrade];
-  const pair = partner !== undefined && level(levels, upgrade) === 0 && level(levels, partner) > 0;
-  card.replaceChildren(create("h2", name, "ink"), create("p", pair ? TRIPWIRE : effect));
+  const pair = partner !== undefined && owned === 0 && level(levels, partner) > 0;
+  card.replaceChildren(create("h2", name, "ink"), create("p", pair ? TRIPWIRE : owned > 0 ? `Level ${owned + 1}: ${effect}` : effect));
 }
 
 function showChoice({ wave, finaleLit, picks, offers, levels }) {
@@ -215,7 +216,7 @@ function show(values) {
 
   element("meters").hidden = !playing;
   element("chain").hidden = chain === 0;
-  element("last").hidden = phase !== FLYING || left > LAST_SECONDS;
+  element("clock").hidden = phase !== FLYING;
   element("news").hidden = phase !== FLYING || seconds > NEWS_SECONDS || chain > 0;
   element("choice").hidden = phase !== CHOOSING;
   element("end").hidden = !ended;
@@ -227,7 +228,9 @@ function show(values) {
   if (phase !== before.phase) write(element("best"), `Best ${digits(recall(BEST))}`);
   write(find("#score .number"), digits(score));
   write(element("wave"), phase === FINALE ? "Finale" : `Wave ${wave}`);
-  write(element("last"), String(Math.ceil(left)));
+  write(element("clock"), String(Math.ceil(left)));
+  // Each second begins bright, so the blinking keeps time with the number.
+  element("clock").classList.toggle("dim", left < LAST_SECONDS && left % 1 < 0.5);
   write(element("count"), String(Math.floor(count)));
   write(find("#chain .number"), `x${number(chain)}`);
   element("chain").dataset.tier = tier(chain);

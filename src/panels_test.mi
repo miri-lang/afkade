@@ -4,6 +4,7 @@
 use system.math
 use system.testing.{assert, assert_eq}
 use local.arena
+use local.art
 use local.panels
 use local.upgrades
 
@@ -35,8 +36,8 @@ fn there_is_a_place_for_every_plate_a_hull_can_hold()
     assert_eq(LOGO - PLATE_ICONS, most_plates(HIGHEST_LEVEL) as int)
 
 @test
-fn the_tubes_the_logo_and_the_middle_card_are_centred()
-    for panel in [CLOCK_TUBE, CHARGE_TUBE, LOGO, FRAMES + 1, PICTURES + 1]
+fn the_tube_the_logo_and_the_middle_card_are_centred()
+    for panel in [CHARGE_TUBE, LOGO, FRAMES + 1, PICTURES + 1]
         assert_eq(panel_left(panel) + panel_width(panel) * 0.5, SCREEN_WIDTH as f32 / PIXELS_PER_POINT * 0.5)
 
 @test
@@ -71,12 +72,18 @@ fn the_light_around_a_card_fades_with_distance()
     assert(card_light(50.0, 0.3, 0) < card_light(5.0, 0.3, 0))
 
 @test
-fn a_card_has_a_pip_for_each_level()
+fn there_is_a_pip_for_each_level()
     for pip in 0..HIGHEST_LEVEL
-        let x = CARD_WIDTH * 0.5 + (pip as f32 - 1.0) * PIP_STRIDE
-        assert_eq(pip_at(x, PIP_DEPTH), pip)
-    assert_eq(pip_at(CARD_WIDTH * 0.5 + PIP_STRIDE * 2.0, PIP_DEPTH), NO_CARD)
-    assert_eq(pip_at(CARD_WIDTH * 0.5, PIP_DEPTH + PIP_SIZE + 1.0), NO_CARD)
+        assert_eq(pip_at((pip as f32 - 1.0) * PIP_STRIDE * PIP_SIZE, 0.0, PIP_SIZE), pip)
+    assert_eq(pip_at(2.0 * PIP_STRIDE * PIP_SIZE, 0.0, PIP_SIZE), NO_PIP)
+    assert_eq(pip_at(0.0, PIP_SIZE + 1.0, PIP_SIZE), NO_PIP)
+
+@test
+fn the_picture_of_each_upgrade_is_beside_or_below_the_others()
+    let wide = PIECE_WIDTH[PICTURE] as int
+    assert_eq(picture_offset(LONG_ARC), 0)
+    assert_eq(picture_offset(LEAP), wide)
+    assert_eq(picture_offset(RAM), wide * SHEET_WIDTH)
 
 @test
 fn the_way_out_of_a_lost_run_is_small()

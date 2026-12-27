@@ -15,30 +15,28 @@ use local.upgrades
 // several.
 const SCORE_INK = 0
 const CHAIN_INK = 1
-const CLOCK_TUBE = 2
-const CHARGE_TUBE = 3
-const PLATE_ICONS = 4
-const LOGO = 10
-const SHIP_ROW = 11
-const PICTURES = 15
-const FRAMES = 18
-const PANELS = 21
+const CHARGE_TUBE = 2
+const PLATE_ICONS = 3
+const LOGO = 9
+const SHIP_ROW = 10
+const PICTURES = 14
+const FRAMES = 17
+const PANELS = 20
 
 // The pieces of art, and where each lies in the atlas: left, top, width and height.
 const INK = 0
 const TUBE = 1
-const SMALL_TUBE = 2
-const PLATE = 3
-const BROKEN_PLATE = 4
-const LOGO_ART = 5
-const SHIP_ART = 6
-const PICTURE = 7
-const FRAME = 8
-const GOLD_FRAME = 9
-const PIECE_X = [0, 0, 0, 320, 368, 720, 640, 720, 0, 360]
-const PIECE_Y = [5248, 5140, 5204, 5248, 5248, 5216, 2464, 4608, 4608, 4608]
-const PIECE_WIDTH = [315, 360, 255, 48, 48, 1104, 256, 304, 360, 360]
-const PIECE_HEIGHT = [117, 55, 39, 48, 48, 400, 256, 304, 532, 532]
+const PLATE = 2
+const BROKEN_PLATE = 3
+const LOGO_ART = 4
+const SHIP_ART = 5
+const PICTURE = 6
+const FRAME = 7
+const GOLD_FRAME = 8
+const PIECE_X = [0, 0, 320, 368, 720, 640, 720, 0, 360]
+const PIECE_Y = [5248, 5140, 5248, 5248, 5216, 2464, 4608, 4608, 4608]
+const PIECE_WIDTH = [315, 360, 48, 48, 1104, 256, 304, 360, 360]
+const PIECE_HEIGHT = [117, 55, 48, 48, 400, 256, 304, 532, 532]
 const PICTURES_ACROSS = 4
 
 // The glass of a tube, as shares of its width and height.
@@ -60,16 +58,18 @@ const QUIT_TOP = 610.0
 const QUIT_LEFT = 480.0
 const QUIT_RIGHT = 800.0
 
+// The levels of an upgrade are a row of pips. The distance from one to the next is counted in
+// sizes of a pip. On a card the row is this far below the top.
+const NO_PIP = -1
+const PIP_STRIDE = 3.25
 const PIP_SIZE = 8.0
-const PIP_STRIDE = 26.0
 const PIP_DEPTH = 340.0
 
 /// The piece of art that `panel` shows. A plate may be broken instead, and the frame
 /// of a card golden.
 fn panel_piece(panel int) int
     // TODO: rewrite with `match` when it works in kernels.
-    if panel < CLOCK_TUBE: return INK
-    if panel == CLOCK_TUBE: return SMALL_TUBE
+    if panel < CHARGE_TUBE: return INK
     if panel == CHARGE_TUBE: return TUBE
     if panel < LOGO: return PLATE
     if panel == LOGO: return LOGO_ART
@@ -82,7 +82,6 @@ fn panel_left(panel int) f32
     // TODO: rewrite with `match` when it works in kernels.
     if panel == SCORE_INK: return 0.0
     if panel == CHAIN_INK: return 1070.0
-    if panel == CLOCK_TUBE: return 555.0
     if panel == CHARGE_TUBE: return 520.0
     if panel < LOGO: return 14.0 + (panel - PLATE_ICONS) as f32 * 33.0
     if panel == LOGO: return 320.0
@@ -95,7 +94,6 @@ fn panel_top(panel int) f32
     // TODO: rewrite with `match` when it works in kernels.
     if panel == SCORE_INK: return 6.0
     if panel == CHAIN_INK: return 280.0
-    if panel == CLOCK_TUBE: return 40.0
     if panel == CHARGE_TUBE: return 674.0
     if panel < LOGO: return 678.0
     if panel == LOGO: return 14.0
@@ -106,8 +104,7 @@ fn panel_top(panel int) f32
 /// How wide `panel` is. Its height follows from the shape of its piece.
 fn panel_width(panel int) f32
     // TODO: rewrite with `match` when it works in kernels.
-    if panel < CLOCK_TUBE: return 210.0
-    if panel == CLOCK_TUBE: return 170.0
+    if panel < CHARGE_TUBE: return 210.0
     if panel == CHARGE_TUBE: return 240.0
     if panel < LOGO: return 32.0
     if panel == LOGO: return 640.0
@@ -161,13 +158,14 @@ fn card_light(away f32, turn f32, crackle int) f32
         light += exp(abs(away - 2.0 - bend * 60.0) * -0.8)
     light
 
-/// Which of the three pips of a card is at a point `x`, `y` from the card's top left
-/// corner, or `NO_CARD`. They show the levels of its upgrade.
-fn pip_at(x f32, y f32) int
-    let from_first = x - CARD_WIDTH * 0.5 + PIP_STRIDE * 1.5
-    let pip = floor(from_first / PIP_STRIDE)
-    let off = abs(from_first - (pip + 0.5) * PIP_STRIDE) + abs(y - PIP_DEPTH)
-    if pip < 0.0 or pip >= HIGHEST_LEVEL as f32 or off > PIP_SIZE: return NO_CARD
+/// Which of the pips of an upgrade is at a point `x`, `y` from the middle of their row, or
+/// `NO_PIP`. There is one of this `size` for each level.
+fn pip_at(x f32, y f32, size f32) int
+    let stride = size * PIP_STRIDE
+    let from_first = x + stride * HIGHEST_LEVEL as f32 * 0.5
+    let pip = floor(from_first / stride)
+    let off = abs(from_first - (pip + 0.5) * stride) + abs(y)
+    if pip < 0.0 or pip >= HIGHEST_LEVEL as f32 or off > size: return NO_PIP
     pip as int
 
 /// Where the texel at `x`, `y` of a piece is in the buffer. Outside the piece it is the
@@ -176,3 +174,9 @@ fn piece_texel(piece int, x int, y int) int
     let column = clamped(x, PIECE_WIDTH[piece])
     let row = clamped(y, PIECE_HEIGHT[piece])
     (PIECE_Y[piece] + row) * SHEET_WIDTH + PIECE_X[piece] + column
+
+/// How many texels after the picture of the first upgrade that of `upgrade` is. They stand
+/// side by side in the art, in two rows.
+fn picture_offset(upgrade int) int
+    let row = upgrade / PICTURES_ACROSS
+    (upgrade % PICTURES_ACROSS + row * SHEET_WIDTH) * PIECE_WIDTH[PICTURE]

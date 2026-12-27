@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) Viacheslav Shynkarenko
+
+// The upgrades the ship has, as badges in the top right corner of the screen: the
+// picture of each one and a pip for each of its levels. Places are in pixels, because a
+// picture is shown at exactly a quarter of its size and stays sharp that way.
+
+use local.arena
+
+const BADGES_ACROSS = 4
+const BADGE_WIDTH = 76
+const BADGE_HEIGHT = 96
+const BADGE_STRIDE = 84
+const BADGE_ROW = 104
+const BADGE_CORNER = 8.0
+const BADGE_RIM = 2.0
+
+// Each pixel of a badge shows a square of this many texels along each side.
+const TEXELS_PER_PIXEL = 4
+
+// How large a pip is, and how far below the top of a badge their row is.
+const BADGE_PIP = 6.0
+const BADGE_PIP_DEPTH = 86.0
+
+// The badges keep this distance from the corner, and end above this row of the screen.
+const LOADOUT_MARGIN = 12
+const LOADOUT_END = 212
+
+const NO_BADGE = -1
+
+/// The badge at `pixel` of the screen, or `NO_BADGE`. The first one is in the corner, the next
+/// ones to the left of it, and then below. The gaps beside and below a badge count as a part
+/// of it.
+fn badge_at(pixel int) int
+    let from_right = SCREEN_WIDTH - 1 - LOADOUT_MARGIN - pixel % SCREEN_WIDTH
+    let from_top = pixel / SCREEN_WIDTH - LOADOUT_MARGIN
+    if from_right < 0 or from_right >= BADGES_ACROSS * BADGE_STRIDE or from_top < 0: return NO_BADGE
+    from_top / BADGE_ROW * BADGES_ACROSS + from_right / BADGE_STRIDE
+
+/// How far `pixel` is from the left edge of its badge. In the gap it is below 0.
+fn badge_x(pixel int) int
+    let from_right = SCREEN_WIDTH - 1 - LOADOUT_MARGIN - pixel % SCREEN_WIDTH
+    BADGE_WIDTH - 1 - from_right % BADGE_STRIDE
+
+/// How far `pixel` is from the top edge of its badge.
+fn badge_y(pixel int) int
+    (pixel / SCREEN_WIDTH - LOADOUT_MARGIN) % BADGE_ROW

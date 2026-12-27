@@ -18,6 +18,8 @@ const TRACER = 6
 const MINE = 7
 const UPGRADES = 8
 
+const NO_UPGRADE = -1
+
 const HIGHEST_LEVEL = 3
 
 // Levels are the digits of a number in this base, one digit for each upgrade.
@@ -46,6 +48,15 @@ fn level(levels int, upgrade int) int
 /// `levels` with `upgrade` one level higher. It must be below `HIGHEST_LEVEL`.
 fn raised(levels int, upgrade int) int
     levels + place(upgrade)
+
+/// The upgrade that comes after `skipped` others among those a player has, or `NO_UPGRADE`.
+fn owned(levels int, skipped int) int
+    var found = 0
+    for upgrade in 0..UPGRADES
+        if level(levels, upgrade) > 0
+            if found == skipped: return upgrade
+            found += 1
+    NO_UPGRADE
 
 /// The upgrade on card `card`. The cards of one `draw` are all different, and
 /// none of them is at its highest level.

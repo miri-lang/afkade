@@ -207,7 +207,7 @@ h1 {
 }
 
 /* The words let the pointer through to the game. */
-#meters, #chain, #last, #news, #choice, #continue, #end, #ships, #press {
+#meters, #chain, #news, #choice, #continue, #end, #ships, #press {
   position: absolute;
   margin: 0;
   pointer-events: none;
@@ -252,7 +252,7 @@ h1 {
   -webkit-text-stroke: 0;
 }
 
-#score, #best, #wave, #chain, #last, #press, .headline { position: absolute; }
+#score, #best, #wave, #clock, #chain, #press, .headline { position: absolute; }
 #score, #chain { transform: rotate(-6deg); }
 #score { left: calc(12 * var(--pt)); top: calc(15 * var(--pt)); font-size: calc(24 * var(--pt)); }
 #score .ink:first-child { display: block; width: max-content; font-size: 0.55em; line-height: 0.95; }
@@ -268,10 +268,11 @@ h1 {
 #chain.finale { right: 50%; top: calc(110 * var(--pt)); translate: 50% 0; transform-origin: center; font-size: calc(110 * var(--pt)); }
 #chain.finale .ink { margin-inline: auto; }
 
-/* The last seconds of a wave, counted down. */
-#last { left: 50%; top: calc(74 * var(--pt)); translate: -50% 0; font-size: calc(54 * var(--pt)); }
+/* The seconds that are left of a wave. In the last ones it blinks. */
+#clock { left: 50%; top: calc(32 * var(--pt)); translate: -50% 0; font-size: calc(42 * var(--pt)); }
+#clock.dim { opacity: 0.25; }
 
-#news { top: calc(80 * var(--pt)); width: 100%; text-align: center; font-size: calc(17 * var(--pt)); text-shadow: 0 0 0.4em #07060d, 0 0 0.4em #07060d, 0 0 0.2em #07060d; }
+#news { top: calc(86 * var(--pt)); width: 100%; text-align: center; font-size: calc(17 * var(--pt)); text-shadow: 0 0 0.4em #07060d, 0 0 0.4em #07060d, 0 0 0.2em #07060d; }
 #news .ink { font-size: calc(27 * var(--pt)); text-shadow: none; }
 
 .headline { left: 50%; top: calc(34 * var(--pt)); translate: -50% 0; rotate: -3deg; font-size: calc(86 * var(--pt)); }
@@ -324,7 +325,7 @@ h1 {
 #invite.paid { animation: none; }
 body:not(.playing) #game { pointer-events: none; }
 body:not(.playing) #game > :not(canvas, #invite), .playing #invite { display: none; }
-@media (prefers-reduced-motion: reduce) { #press, #pay, #invite, .light { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #press, #pay, #invite, .light { animation: none; } #clock.dim { opacity: 1; } }
 
 #game #best { top: calc(632 * var(--pt)); width: 100%; text-align: center; font-size: calc(20 * var(--pt)); color: #8fdcec; pointer-events: none; }
 
