@@ -8,6 +8,7 @@
 
 import { mount } from "./miri-gpu.js";
 import * as cabinet from "./cabinet.js";
+import * as keys from "./keys.js";
 import * as music from "./music.js";
 import * as sound from "./sound.js";
 
@@ -168,12 +169,24 @@ function showNews(wave) {
   element("news").replaceChildren(create("p", name, "ink"), create("p", hint));
 }
 
-let before = { phase: -1, chain: 0, plates: 0, picks: 0, levels: 0, ended: false, asking: false, coins: 0, count: 0, finaleLit: 0, ship: -1, wave: 0, running: false, danger: 0, fired: 0, broken: [] };
+let game = null;
+let isPaused = false;
+
+function pause(wanted) {
+  if (game === null || wanted === isPaused) return;
+  isPaused = wanted;
+  if (isPaused) game.pause();
+  else game.resume();
+  sound.pause(isPaused);
+  element("paused").hidden = !isPaused;
+}
+
+let before = { phase: -1, awake: 0, card: -1, chain: 0, plates: 0, picks: 0, levels: 0, ended: false, asking: false, coins: 0, count: 0, finaleLit: 0, ship: -1, wave: 0, running: false, danger: 0, fired: 0, broken: [] };
 
 function show(values) {
-  const [phase, seconds, score, chain, longest, plates, , , wave, picks, first, second, third, , levels, biggest, ship, danger, fired, ...rest] = values;
+  const [phase, seconds, score, chain, longest, plates, , , wave, picks, first, second, third, card, levels, biggest, ship, danger, fired, ...rest] = values;
   const broken = rest.slice(0, KINDS);
-  const [map, coins, count] = rest.slice(KINDS);
+  const [map, coins, count, awake] = rest.slice(KINDS);
   const playing = phase === FLYING || phase === FINALE;
   const running = playing || phase === CHOOSING;
   // The chain goes back to 0 when it is counted, so its last value is kept.
@@ -181,7 +194,7 @@ function show(values) {
   // The last chain of a lost run may still be burning, so the result waits.
   const asking = phase === OVER && count > 0 && count < CONTINUE_SECONDS;
   const ended = phase === OVER && chain === 0 && count === 0 && seconds >= CURTAIN_SECONDS;
-  const board = { phase, score, chain, longest, plates, wave, picks, levels, biggest, finaleLit, ended, asking, coins, count, ship, running, danger, fired, broken, offers: [first, second, third] };
+  const board = { phase, score, chain, longest, plates, wave, picks, levels, biggest, finaleLit, ended, asking, coins, count, awake, card, ship, running, danger, fired, broken, offers: [first, second, third] };
 
   const left = WAVE_SECONDS - seconds;
   const waiting = phase === WAITING || ended;
@@ -195,6 +208,7 @@ function show(values) {
   element("continue").hidden = !asking;
   element("ships").hidden = !waiting;
   element("press").hidden = !waiting;
+  element("hands").hidden = phase !== WAITING;
   element("best").hidden = phase !== WAITING || recall(BEST) === 0;
   if (phase !== before.phase) write(element("best"), `Best ${digits(recall(BEST))}`);
   write(find("#score .number"), digits(score));
@@ -220,9 +234,10 @@ function show(values) {
   else if (chain > before.chain) sound.climb(chain);
   if (levels !== before.levels && levels > 0) sound.pick();
   if (ended && !before.ended) sound.over();
+  if (awake && (waiting && ship !== before.ship || phase === CHOOSING && card >= 0 && card !== before.card)) sound.step();
   if (asking && Math.floor(count) !== Math.floor(before.count)) sound.count(Math.floor(count));
   if (coins > before.coins && before.coins > 0) sound.coin();
-  if (fired < before.fired) sound.discharge();
+  if (playing && fired < before.fired) sound.discharge();
   if (danger > before.danger) DANGERS[map]();
   broken.forEach((count, kind) => {
     if (playing && count > before.broken[kind]) sound.broke(kind, count - before.broken[kind]);
@@ -233,6 +248,11 @@ function show(values) {
   if (running && !before.running) music.start();
   if (!running && before.running) music.stop(LOST_FADE);
   if ((phase === CHOOSING) !== (before.phase === CHOOSING)) music.hush(phase === CHOOSING);
+  if (phase !== before.phase || asking !== before.asking || ended !== before.ended) {
+    const choices = phase === CHOOSING ? ".card" : waiting ? "#ships > div" : "";
+    keys.act({ flying: phase === FLYING, choices, wayOut: asking ? "#quit" : "" });
+  }
+  if (!awake && before.awake) cabinet.leave();
   before = board;
 }
 
@@ -253,7 +273,13 @@ element("mute").addEventListener("click", () => {
   sound.mute(!sound.isMuted());
   showMute();
 });
-document.addEventListener("pointerdown", sound.wake);
+// A button that keeps the focus after a click would take the next press of a key.
+element("mute").addEventListener("pointerup", () => setTimeout(() => element("mute").blur()));
+document.addEventListener("pointerdown", () => {
+  sound.wake();
+  pause(false);
+});
+keys.listen(() => pause(!isPaused));
 showMute();
 for (const words of document.querySelectorAll(".ink")) write(words, words.textContent);
 
@@ -292,9 +318,8 @@ async function start() {
   const settings = manifest.buffers.find(({ name }) => name === "settings");
   settings.initialData = [Math.floor(Math.random() * MOST_SEEDS), calm ? 1 : 0, Math.min(recall(SHIP), SHIPS.length - 1)];
   manifest.buffers.find(({ name }) => name === "art").initialData = await sheets();
-  await mount(element("screen"), manifest, { statsBuffer: "board", statsHz: 20, onStats: show });
-  await cabinet.arrived;
-  cabinet.greet();
+  game = await mount(element("screen"), manifest, { statsBuffer: "board", statsHz: 20, onStats: show });
+  cabinet.ready();
 }
 
 start().catch((error) => {

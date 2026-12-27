@@ -25,6 +25,12 @@ const CHOICE_SECONDS = 0.5
 // A lost run asks for another coin for so long. It buys the same wave again. The coin that
 // starts a run is one of these.
 const COINS_PER_RUN = 3
+// So long the way out of a lost run takes no press, or a hasty one would end it.
+const QUIT_SECONDS = 1.0
+// Nobody is at the machine after so long without a move of the pointer. Then it plays by
+// itself: a flight this long over each map, and a finale.
+const IDLE_SECONDS = 45.0
+const DEMO_SECONDS = 22.0
 const CONTINUE_SECONDS = 10.0
 // A slow frame is simulated as a shorter one, so nothing jumps through a wall.
 const LONGEST_STEP = 0.034
@@ -62,6 +68,8 @@ const CROWDS = [8000, 13000, 22000, 36000, 60000, 100000]
 const HARM_SHARE [f32; 6] = [0.2, 0.3, 0.42, 0.55, 0.75, 1.0]
 const SPEED_SHARE [f32; 6] = [0.65, 0.72, 0.79, 0.86, 0.93, 1.0]
 const OPENING_SHARE = 0.3
+// Around the title flies the crowd of this wave.
+const TITLE_CROWD = 3
 const FULL_AT = 45.0
 const DRONE_RADIUS = 3.0
 const TOUCH_RADIUS = 11.0

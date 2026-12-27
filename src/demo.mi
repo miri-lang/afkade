@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) Viacheslav Shynkarenko
+
+// The pilot that flies while nobody is at the machine. It cannot see: it circles, and
+// presses as soon as the charge is full. One flight after another shows every map.
+
+use system.math
+use local.arena
+use local.maps
+use local.tuning
+use local.upgrades
+
+// How fast it circles, in radians a second, and how wide, as parts of the screen's width.
+// The view is tilted, so a round on the floor is flat in the picture.
+const DEMO_TURN = 0.9
+const DEMO_ACROSS = 0.2
+const DEMO_DOWN = 0.12
+
+/// The wave of flight number `flight`, counted from 0: the second one of each map.
+fn demo_wave(flight int) int
+    (flight % MAPS + 1) * WAVES_PER_MAP
+
+/// The upgrades of the ship. They make long chains.
+fn demo_levels() int
+    raised(raised(raised(raised(0, LONG_ARC), LONG_ARC), LEAP), LURE)
+
+/// Where the pilot points at `clock` seconds, in pixels from the left.
+fn demo_x(clock f32) f32
+    SCREEN_WIDTH as f32 * (0.5 + DEMO_ACROSS * cos(clock * DEMO_TURN)) as f32
+
+/// Where the pilot points at `clock` seconds, in pixels from the top.
+fn demo_y(clock f32) f32
+    SCREEN_HEIGHT as f32 * 0.5 + SCREEN_WIDTH as f32 * DEMO_DOWN * sin(clock * DEMO_TURN) as f32

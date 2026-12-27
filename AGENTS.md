@@ -52,7 +52,9 @@ never a reason to move the work into JavaScript.
 
 | The page | The kernels |
 |---|---|
-| The arcade machine around the screen, its coin and the way in | Whether anybody is at the screen yet |
+| The arcade machine around the screen, its coin, the way in and back | Whether anybody is at the screen, and what it plays by itself when not |
+| The keyboard, as a hand that moves the pointer | Where the ship flies, and what a press does |
+| Pausing | Everything that moves |
 | The words over the picture | Where a card is, what it offers, which one was picked |
 | Sounds, chosen from how `board` changed | When a chain grows, a plate breaks, a wave ends |
 | Music, from the start of a run to its end | When a run starts, pauses for a choice and ends |

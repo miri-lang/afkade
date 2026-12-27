@@ -31,7 +31,7 @@ Every drone, collision, spark and pixel is computed by
 [Miri](https://miri-lang.org) code running on the GPU, on state that stays
 there. There is nothing to install: it runs in a browser with WebGPU.
 
-**Status: a prototype.** A full run can be played, in three places so far. It is steered with the pointer only.
+**Status: a prototype.** A full run can be played, in three places so far. It is played with the pointer or the keyboard.
 
 ## What the code looks like
 

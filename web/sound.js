@@ -25,6 +25,8 @@ const LEAST_GAP = 0.09;
 const BREAKING = [["break-drone", 0.7], ["break-darter", 0.9], ["break-cell", 0.6], ["break-insulator", 0.9], ["break-brute", 1.1]];
 // The gun breaks a Mite five times a second. Fewer than this at once make no sound.
 const FEW_MITES = 3;
+// The last seconds of a countdown sound higher.
+const LATE = 3;
 // So many drones breaking together are as loud as it gets.
 const CROWD = 30;
 
@@ -35,6 +37,7 @@ const played = {};
 let context = null;
 let output = null;
 let muted = false;
+let isPaused = false;
 try {
   muted = localStorage.getItem(MUTED) === "yes";
 } catch {}
@@ -88,8 +91,15 @@ export const channel = () => output;
 document.addEventListener("visibilitychange", () => {
   if (context === null) return;
   if (document.hidden) context.suspend();
-  else context.resume();
+  else if (!isPaused) context.resume();
 });
+
+/** Stops all sound where it is, or lets it go on. */
+export function pause(wanted) {
+  isPaused = wanted;
+  if (isPaused) context?.suspend();
+  else context?.resume();
+}
 
 export const isMuted = () => muted;
 
@@ -134,6 +144,7 @@ export function boom(tier) {
 
 /** A coin: it rings, falls through, and the machine wakes up. */
 export function coin() {
+  if (play("coin", 2.2)) return;
   tone(2100, 2080, 0.5, 0.5, "sine");
   tone(3150, 3120, 0.35, 0.25, "sine", 0.02);
   tone(160, 60, 0.12, 0.8, "square", 0.22);
@@ -142,7 +153,13 @@ export function coin() {
 
 /** The countdown to the end of a lost run, with so many seconds `left`. */
 export function count(left) {
-  tone(left > 3 ? 440 : 660, left > 3 ? 420 : 640, 0.16, 0.45, "square");
+  const isLate = left <= LATE;
+  if (!play("count", 0.4, isLate ? 1.5 : 1)) tone(isLate ? 660 : 440, isLate ? 640 : 420, 0.16, 0.45, "square");
+}
+
+/** The pointer has moved on to another ship or card. */
+export function step() {
+  if (!play("step", 0.6)) tone(1300, 900, 0.03, 0.25, "square");
 }
 
 /** So many `drones` of `kind` that have just broken. */

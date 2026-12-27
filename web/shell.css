@@ -58,7 +58,7 @@ body { overflow: hidden; }
 #insert:disabled { cursor: default; }
 
 /* The lamps of the machine flicker, each in its own time. */
-.light, #buttons, #coin {
+.light, #buttons, #stick, #coin {
   position: absolute;
   pointer-events: none;
 }
@@ -82,6 +82,19 @@ body { overflow: hidden; }
 .playing #machine { --shade: #07060d66; }
 @keyframes flicker { 0%, 100% { opacity: 0.35; } 8% { opacity: 0.6; } 11% { opacity: 0.25; } 14% { opacity: 0.55; } 40% { opacity: 0.3; } 71% { opacity: 0.5; } 74% { opacity: 0.3; } }
 @keyframes beckon { from { opacity: 0.1; } to { opacity: 0.9; } }
+
+/* The joystick leans where the pointer is. It turns around the hole it stands in. */
+#stick {
+  left: calc(2095 * var(--u));
+  top: calc(1758 * var(--u));
+  width: calc(140 * var(--u));
+  height: calc(210 * var(--u));
+  background: url("stick.webp") center / 100% 100%;
+  transform-origin: 51% 94%;
+  transform: rotate(calc(var(--right, 0) * 15deg)) scaleY(calc(1 - var(--down, 0) * 0.13));
+  transition: transform 0.09s ease-out;
+}
+.playing #stick { filter: brightness(0.62); }
 
 /* The buttons light up under a press. */
 #buttons {
@@ -200,12 +213,13 @@ h1 {
 #score, #best, #wave, #chain, #last, #press, .headline { position: absolute; }
 #score, #chain { transform: rotate(-6deg); }
 #score { left: calc(12 * var(--pt)); top: calc(15 * var(--pt)); font-size: calc(24 * var(--pt)); }
-#score .ink:first-child { display: block; width: max-content; font-size: 0.55em; margin-bottom: -0.25em; }
+#score .ink:first-child { display: block; width: max-content; font-size: 0.55em; line-height: 0.95; }
 #wave { left: 50%; top: calc(8 * var(--pt)); translate: -50% 0; rotate: -3deg; font-size: calc(25 * var(--pt)); }
 
 #chain { right: calc(14 * var(--pt)); top: calc(274 * var(--pt)); font-size: calc(42 * var(--pt)); transform-origin: right; }
-#chain .ink { display: block; width: max-content; margin-left: auto; }
-#chain .ink + .ink { font-size: calc(17 * var(--pt)); margin-top: -0.4em; }
+/* Boxes of ink that overlap on a slope lose their colour in Chrome, so the lines are low instead. */
+#chain .ink { display: block; width: max-content; margin-left: auto; line-height: 1.05; }
+#chain .ink + .ink { font-size: calc(17 * var(--pt)); }
 #chain[data-tier="2"] { font-size: calc(48 * var(--pt)); }
 #chain[data-tier="3"] { font-size: calc(58 * var(--pt)); }
 #chain[data-tier="4"] { font-size: calc(70 * var(--pt)); }
@@ -271,6 +285,10 @@ body:not(.playing) #game > :not(canvas, #invite), .playing #invite { display: no
 @media (prefers-reduced-motion: reduce) { #press, #pay, #invite, .light { animation: none; } }
 
 #game #best { top: calc(632 * var(--pt)); width: 100%; text-align: center; font-size: calc(20 * var(--pt)); color: #8fdcec; pointer-events: none; }
+
+#game #hands { position: absolute; top: calc(678 * var(--pt)); width: 100%; text-align: center; font-size: calc(16 * var(--pt)); color: #dfe6f5aa; pointer-events: none; }
+#paused { position: absolute; left: 50%; top: 50%; translate: -50% -50%; rotate: -3deg; font-size: calc(110 * var(--pt)); pointer-events: none; }
+.keys canvas { cursor: none; }
 
 #mute {
   position: absolute;
