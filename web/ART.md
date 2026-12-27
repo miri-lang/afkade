@@ -12,7 +12,8 @@ its drones, and the desert below it. `undercity.webp` is that of the third, The 
 
 `machine.webp` is the arcade machine around the game, `machine-near.webp` its middle once
 more and sharper, `coin.webp` the coin and `stick.webp` the joystick, cut out so that it can
-lean. `web/cabinet.js` says where the screen and the slot are in the painting.
+lean. `icon.png` is the coin again, and `card.jpg` a picture of the page for links to it.
+`web/cabinet.js` says where the screen and the slot are in the painting.
 
 | | |
 |---|---|

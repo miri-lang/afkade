@@ -57,6 +57,41 @@ body { overflow: hidden; }
 }
 #insert:disabled { cursor: default; }
 
+/* Seen from afar the machine lets every press through to the coin, except its plate. */
+body:not(.playing) #machine { pointer-events: none; }
+#plate {
+  position: absolute;
+  left: calc(2558 * var(--u));
+  top: calc(2602 * var(--u));
+  width: calc(322 * var(--u));
+  height: calc(86 * var(--u));
+  border-radius: calc(12 * var(--u));
+  pointer-events: auto;
+}
+#plate:is(:hover, :focus-visible) { box-shadow: 0 0 calc(50 * var(--u)) #ffb84acc, inset 0 0 calc(40 * var(--u)) #ffb84a66; outline: 0; }
+
+/* What belongs to the site and not to the game stands below the machine, and is gone while
+   somebody plays. */
+footer {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.2rem 2rem;
+  padding: 1.6rem 1.5rem 0.9rem;
+  background: linear-gradient(transparent, #07070fdd 55%);
+  font-size: 0.95rem;
+  pointer-events: none;
+}
+footer p { margin: 0; font-size: 1.15rem; }
+footer nav { display: flex; flex-wrap: wrap; gap: 0 1.4rem; }
+footer a { color: #ffe39a; pointer-events: auto; text-underline-offset: 0.2em; }
+footer nav a { color: #b9c6e4; text-decoration: none; }
+footer a:is(:hover, :focus-visible) { color: #fff; text-decoration: underline; }
+.playing footer { display: none; }
+
 /* The lamps of the machine flicker, each in its own time. */
 .light, #buttons, #stick, #coin {
   position: absolute;
@@ -290,10 +325,8 @@ body:not(.playing) #game > :not(canvas, #invite), .playing #invite { display: no
 #paused { position: absolute; left: 50%; top: 50%; translate: -50% -50%; rotate: -3deg; font-size: calc(110 * var(--pt)); pointer-events: none; }
 .keys canvas { cursor: none; }
 
-#mute {
-  position: absolute;
-  right: calc(12 * var(--pt));
-  bottom: calc(10 * var(--pt));
+#switches { position: absolute; right: calc(12 * var(--pt)); bottom: calc(10 * var(--pt)); display: flex; gap: calc(10 * var(--pt)); }
+#switches button {
   border: 0;
   font-size: max(0.6rem, calc(12 * var(--pt)));
   cursor: pointer;

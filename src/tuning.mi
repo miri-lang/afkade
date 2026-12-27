@@ -31,6 +31,9 @@ const QUIT_SECONDS = 1.0
 // itself: a flight this long over each map, and a finale.
 const IDLE_SECONDS = 45.0
 const DEMO_SECONDS = 22.0
+// The page puts the pointer further to the left than this, in screens, when the player
+// steps back from the machine. No hand gets it there.
+const STEPPED_BACK = -1.0
 const CONTINUE_SECONDS = 10.0
 // A slow frame is simulated as a shorter one, so nothing jumps through a wall.
 const LONGEST_STEP = 0.034

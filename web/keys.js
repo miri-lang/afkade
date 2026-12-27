@@ -71,8 +71,11 @@ export function act(next) {
   if (isUsed) steer();
 }
 
-/** Starts to listen. `pause` is called when the player wants the game to stop or to go on. */
-export function listen(pause) {
+/**
+ * Starts to listen. `pause` is called when the player wants the game to stop or to go on,
+ * and `stepBack` when the player wants to leave the screen.
+ */
+export function listen(pause, stepBack) {
   addEventListener("keydown", (event) => {
     const { code, repeat, ctrlKey, metaKey, altKey, target } = event;
     if (ctrlKey || metaKey || altKey || !document.body.classList.contains("playing")) return;
@@ -87,7 +90,7 @@ export function listen(pause) {
         send("pointerdown");
         isPressed = true;
         release();
-      }
+      } else if (code === "Escape") stepBack();
     } else if (code in DIRECTIONS) {
       held.add(code);
       if (scene.flying) steer();

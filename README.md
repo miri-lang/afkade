@@ -7,6 +7,8 @@
 [Miri](https://miri-lang.org) is a general-purpose compiled language with GPU
 programming built in.
 
+**Play it at [afkade.me](https://afkade.me).**
+
 Afkade is a browser game in the making. Thousands of drones chase you through
 the night, and where you fly decides how tightly they pack. Stay close to them to build up charge, then press: a spark
 jumps from drone to drone until it meets a gap.

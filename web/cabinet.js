@@ -46,6 +46,8 @@ let unit = 1;
 let view = far;
 let pointer = { clientX: innerWidth / 2, clientY: innerHeight / 2 };
 let isReady = false;
+let isPaid = false;
+let goOn = () => {};
 
 // Each view is a scale, a place in the painting, and how far down the window it stands.
 function far() {
@@ -123,19 +125,29 @@ const isPlaying = () => document.body.classList.contains("playing");
 // The game shows its title once a pointer says that somebody is there.
 const greet = () => screen.dispatchEvent(new MouseEvent("pointermove", pointer));
 
-/** The game runs. It may have taken longer than the coin and the way in. */
-export function ready() {
+/**
+ * The game runs. It may have taken longer than the coin and the way in. `resume` is called
+ * whenever the player is back at the screen.
+ */
+export function ready(resume) {
   isReady = true;
+  goOn = resume;
   if (isPlaying()) greet();
 }
 
-/** Nobody is at the screen: the view goes back to the whole machine, which asks for a coin. */
-export async function leave() {
+/**
+ * The view goes back to the whole machine. A run that is `paused` waits there. Otherwise
+ * nobody is at the screen any more, and the machine asks for a coin.
+ */
+export async function leave(paused = false) {
   if (!isPlaying()) return;
   document.body.classList.remove("playing");
+  isPaid = paused;
+  // The game understands a pointer this far off the screen as a player who has left.
+  if (!paused) screen.dispatchEvent(new MouseEvent("pointermove", { clientX: -9 * innerWidth }));
   screen.dispatchEvent(new MouseEvent("pointerleave"));
   lean();
-  ask("Insert coin", false);
+  ask(paused ? "Resume" : "Insert coin", false);
   insert.hidden = false;
   if (calm) {
     view = far;
@@ -144,26 +156,27 @@ export async function leave() {
   insert.disabled = false;
 }
 
-function ask(words, isPaid) {
+function ask(words, isSteady) {
   invite.textContent = invite.dataset.words = words;
-  invite.classList.toggle("paid", isPaid);
+  invite.classList.toggle("paid", isSteady);
 }
 
 async function play() {
   insert.disabled = true;
   sound.wake();
-  if (!calm) {
+  if (!calm && !isPaid) {
     await moveTo(door, TO_DOOR);
     await throwCoin();
     ask("Credit 1", true);
     surge(4);
-    await moveTo(near, TO_SCREEN);
   }
+  if (!calm) await moveTo(near, TO_SCREEN);
   view = near;
   machine.style.transform = view();
   document.body.classList.add("playing");
   insert.hidden = true;
   if (isReady) greet();
+  goOn();
 }
 
 addEventListener("resize", layOut);
@@ -178,7 +191,7 @@ addEventListener("pointerdown", ({ clientX, clientY }) => {
 insert.addEventListener("click", play);
 // Any of the big keys drops the coin.
 addEventListener("keydown", (event) => {
-  if (insert.disabled || insert.hidden || !["Space", "Enter"].includes(event.code)) return;
+  if (insert.disabled || insert.hidden || event.target instanceof HTMLAnchorElement || !["Space", "Enter"].includes(event.code)) return;
   event.preventDefault();
   if (!event.repeat) play();
 });

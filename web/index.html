@@ -5,16 +5,27 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Afkade</title>
-<meta name="description" content="A browser arcade game computed on the GPU, written in the Miri programming language.">
+<title>Afkade: light up the swarm</title>
+<meta name="description" content="A free browser arcade game. Gather up to 100,000 drones, then light them all with one spark. Written in the Miri programming language, and computed on your GPU.">
 <meta name="author" content="Viacheslav Shynkarenko">
-<link rel="icon" href="data:,">
+<link rel="canonical" href="https://afkade.me/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://afkade.me/">
+<meta property="og:title" content="Afkade: light up the swarm">
+<meta property="og:description" content="A free browser arcade game: up to 100,000 drones, one spark. Written in the Miri programming language.">
+<meta property="og:image" content="https://afkade.me/card.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="An arcade machine in a freight yard at night, with the game on its screen">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.png" type="image/png">
 <link rel="preload" href="afkade-ink.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="machine.webp" as="image" type="image/webp">
 <link rel="stylesheet" href="shell.css">
 </head>
 <body>
 <main>
+<button id="insert" type="button" aria-label="Insert coin"></button>
 <div id="machine">
 <div class="light tube" style="--x: 1890; --y: 1208"></div>
 <div class="light tube" style="--x: 3548; --y: 1202"></div>
@@ -24,6 +35,7 @@
 <div class="light tube" style="--x: 3549; --y: 524"></div>
 <div class="light sign" style="--x: 2720; --y: 433"></div>
 <div class="light slot" style="--x: 2754; --y: 2448"></div>
+<a id="plate" href="https://miri-lang.org" title="Miri, the language this game is written in" aria-label="Made with Miri"></a>
 <div id="stick"></div>
 <div id="buttons"></div>
 <div id="coin" hidden><i></i><s></s><s></s><s></s><s></s><i></i><b></b></div>
@@ -62,13 +74,23 @@
 <p id="best" hidden></p>
 <p id="hands" hidden>Mouse, or arrow keys and space. P pauses.</p>
 <p id="paused" class="ink" role="status" hidden>Paused</p>
+<div id="switches">
+<button id="leave" class="ink" type="button"></button>
 <button id="mute" class="ink" type="button"></button>
+</div>
 <p id="invite" class="ink">Insert coin</p>
 </div>
 </div>
-<button id="insert" type="button" aria-label="Insert coin"></button>
 <p id="notice" role="alert" hidden></p>
 </main>
+<footer>
+<p>Written in <a href="https://miri-lang.org">Miri</a>, a programming language with GPU programming built in.</p>
+<nav>
+<a href="https://miri-lang.org/docs/getting-started/">Learn Miri</a>
+<a href="https://github.com/miri-lang/afkade">Source code</a>
+<!-- A site that publishes the game adds its legal pages here. -->
+</nav>
+</footer>
 <script type="module" src="shell.js"></script>
 </body>
 </html>

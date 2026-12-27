@@ -179,6 +179,19 @@ function pause(wanted) {
   else game.resume();
   sound.pause(isPaused);
   element("paused").hidden = !isPaused;
+  showLeave();
+}
+
+// In flight the first press only pauses.
+function stepBack() {
+  if (before.phase === FLYING && !isPaused) return pause(true);
+  const isOver = before.phase === WAITING || before.ended;
+  if (!isOver) pause(true);
+  cabinet.leave(!isOver);
+}
+
+function showLeave() {
+  write(element("leave"), before.phase === FLYING && !isPaused ? "Pause" : "Step back");
 }
 
 let before = { phase: -1, awake: 0, card: -1, chain: 0, plates: 0, picks: 0, levels: 0, ended: false, asking: false, coins: 0, count: 0, finaleLit: 0, ship: -1, wave: 0, running: false, danger: 0, fired: 0, broken: [] };
@@ -254,6 +267,7 @@ function show(values) {
   }
   if (!awake && before.awake) cabinet.leave();
   before = board;
+  showLeave();
 }
 
 function showShip(chosen) {
@@ -273,13 +287,14 @@ element("mute").addEventListener("click", () => {
   sound.mute(!sound.isMuted());
   showMute();
 });
+element("leave").addEventListener("click", stepBack);
 // A button that keeps the focus after a click would take the next press of a key.
-element("mute").addEventListener("pointerup", () => setTimeout(() => element("mute").blur()));
-document.addEventListener("pointerdown", () => {
+element("switches").addEventListener("pointerup", ({ target }) => setTimeout(() => target.blur()));
+document.addEventListener("pointerdown", ({ target }) => {
   sound.wake();
-  pause(false);
+  if (target === element("screen")) pause(false);
 });
-keys.listen(() => pause(!isPaused));
+keys.listen(() => pause(!isPaused), stepBack);
 showMute();
 for (const words of document.querySelectorAll(".ink")) write(words, words.textContent);
 
@@ -319,7 +334,7 @@ async function start() {
   settings.initialData = [Math.floor(Math.random() * MOST_SEEDS), calm ? 1 : 0, Math.min(recall(SHIP), SHIPS.length - 1)];
   manifest.buffers.find(({ name }) => name === "art").initialData = await sheets();
   game = await mount(element("screen"), manifest, { statsBuffer: "board", statsHz: 20, onStats: show });
-  cabinet.ready();
+  cabinet.ready(() => pause(false));
 }
 
 start().catch((error) => {

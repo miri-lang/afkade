@@ -428,7 +428,8 @@ gpu frame
         let resting = phase == WAITING or phase == OVER and run_a[COUNT] == 0.0
         let idle = 0.0 if moves or not resting else run_a[IDLE] + real_step
         let was_awake = run_a[AWAKE] > 0.5
-        let awake = moves or was_awake and idle < IDLE_SECONDS
+        let left = not frame.hovering and frame.mouse_x < STEPPED_BACK
+        let awake = not left and (moves or was_awake and idle < IDLE_SECONDS)
         let demo = not awake and not calm
         var flights = run_a[FLIGHTS]
         let takes_off = demo and (run_a[DEMO] < 0.5 or phase == CHOOSING)
