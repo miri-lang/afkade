@@ -9,20 +9,28 @@
 // painting's own pixels: `--u` is the size of one of them when the view is close.
 
 import * as sound from "./sound.js";
+import { isTouchScreen } from "./touch.js";
 
 const PAINTING = { width: 5440, height: 3060 };
 const MACHINE_WIDTH = 2900;
+// From above the marquee to below the coin door: what the first view always shows.
+const FACE = { top: 210, height: 2390 };
 const SCREEN = { x: 2719, y: 1248, width: 1440, height: 810 };
 const DOOR = { x: 2720, y: 2400, width: 1000, height: 1100 };
+// On a tall window the machine stands higher than the middle, clear of the words below it.
+const TALL_MIDDLE = 0.42;
 // How much of the window the screen may take: of its width when it is wide, when it is
-// tall, and of its height.
+// tall, and of its height. On a phone it takes nearly all of it.
 const WIDE_SHARE = 0.8;
 const TALL_SHARE = 0.96;
 const HEIGHT_SHARE = 0.9;
+const PHONE = 500;
+const PHONE_SHARE = 0.97;
+// The switches of a touch screen stand in a strip beside the screen, or above it, so wide in
+// pixels of the page.
+const STRIP = isTouchScreen ? 56 : 0;
 // Of the height that is left, this much lies above the screen. The controls show below.
 const ABOVE = 0.22;
-// Never so much that the marquee shows: the game has its title on the screen by then.
-const MOST_ABOVE = 215;
 
 // The joystick leans all the way when the pointer is this far from the middle of the
 // screen, as a part of its height.
@@ -34,6 +42,7 @@ const COIN_SLIPS_IN = 170;
 const TO_SCREEN = 1500;
 const SMOOTH = "cubic-bezier(0.65, 0, 0.25, 1)";
 
+const main = document.querySelector("main");
 const machine = document.getElementById("machine");
 const coin = document.getElementById("coin");
 const insert = document.getElementById("insert");
@@ -42,6 +51,9 @@ const invite = document.getElementById("invite");
 const screen = document.getElementById("screen");
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+// The window, and the part of it that no notch, rounded corner or bar of the phone covers.
+let room = { width: innerWidth, height: innerHeight };
+let safe = { left: 0, top: 0, width: innerWidth, height: innerHeight };
 let unit = 1;
 let view = far;
 let pointer = { clientX: innerWidth / 2, clientY: innerHeight / 2 };
@@ -49,26 +61,35 @@ let isReady = false;
 let isPaid = false;
 let goOn = () => {};
 
-// Each view is a scale, a place in the painting, and how far down the window it stands.
+function measure() {
+  const { paddingLeft, paddingTop, paddingRight, paddingBottom } = getComputedStyle(main);
+  const [left, top, right, bottom] = [paddingLeft, paddingTop, paddingRight, paddingBottom].map(parseFloat);
+  room = { width: main.clientWidth, height: main.clientHeight };
+  safe = { left, top, width: room.width - left - right, height: room.height - top - bottom };
+}
+
+const isWide = () => room.width > room.height;
+
+// Each view is a scale, a place in the painting, and where in the window that place is.
 function far() {
-  const covering = Math.max(innerWidth / PAINTING.width, innerHeight / PAINTING.height);
-  return look(Math.min(covering, innerWidth / MACHINE_WIDTH), PAINTING.width / 2, PAINTING.height / 2);
+  const covering = Math.max(room.width / PAINTING.width, room.height / PAINTING.height);
+  const size = Math.min(covering, room.width / MACHINE_WIDTH, room.height / FACE.height);
+  const middle = Math.min(PAINTING.height / 2, FACE.top + room.height / size / 2);
+  return look(size, PAINTING.width / 2, middle, room.width / 2, room.height * (isWide() ? 0.5 : TALL_MIDDLE));
 }
 
 function door() {
-  return look(Math.min(innerWidth / DOOR.width, innerHeight / DOOR.height), DOOR.x, DOOR.y);
+  return look(Math.min(room.width / DOOR.width, room.height / DOOR.height), DOOR.x, DOOR.y);
 }
 
 function near() {
   const height = SCREEN.height * unit;
-  const above = Math.min((innerHeight - height) * ABOVE, MOST_ABOVE * unit);
-  return look(unit, SCREEN.x, SCREEN.y, (above + height / 2) / innerHeight);
+  const above = Math.max((safe.height - height) * ABOVE, isWide() ? 0 : STRIP);
+  return look(unit, SCREEN.x, SCREEN.y, safe.left + safe.width / 2, safe.top + above + height / 2);
 }
 
-function look(size, x, y, middle = 0.5) {
-  const left = Math.round(innerWidth / 2 - x * size);
-  const top = Math.round(innerHeight * middle - y * size);
-  return `translate(${left}px, ${top}px) scale(${size / unit})`;
+function look(size, x, y, across = room.width / 2, down = room.height / 2) {
+  return `translate(${Math.round(across - x * size)}px, ${Math.round(down - y * size)}px) scale(${size / unit})`;
 }
 
 // The joystick follows the pointer, wherever the hand that moves it is.
@@ -80,8 +101,12 @@ function lean() {
 }
 
 function layOut() {
-  const share = innerWidth > innerHeight ? WIDE_SHARE : TALL_SHARE;
-  unit = Math.min(innerWidth * share / SCREEN.width, innerHeight * HEIGHT_SHARE / SCREEN.height);
+  measure();
+  const isPhone = Math.min(room.width, room.height) < PHONE;
+  const share = isWide() ? (isPhone ? 1 : WIDE_SHARE) : TALL_SHARE;
+  const width = Math.min(room.width * share, safe.width - (isWide() ? 2 * STRIP : 0));
+  const height = safe.height * (isPhone ? PHONE_SHARE : HEIGHT_SHARE);
+  unit = Math.min(width / SCREEN.width, height / SCREEN.height);
   machine.style.setProperty("--u", `${unit}px`);
   machine.style.transform = view();
 }
@@ -179,7 +204,9 @@ async function play() {
   goOn();
 }
 
-addEventListener("resize", layOut);
+// A phone that is turned tells the window its new size too early, with numbers that are still
+// the old ones. The page itself is measured when it has really changed.
+new ResizeObserver(layOut).observe(main);
 addEventListener("pointermove", ({ clientX, clientY }) => {
   pointer = { clientX, clientY };
   if (isPlaying()) lean();

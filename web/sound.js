@@ -42,8 +42,16 @@ try {
   muted = localStorage.getItem(MUTED) === "yes";
 } catch {}
 
+// An iPhone treats the sound of a page like a ringtone, which its silent switch turns off.
+// Here the player has a switch in the game, so the sound is played like music. While it is
+// off, the music of another app may go on.
+function claim() {
+  if (navigator.audioSession) navigator.audioSession.type = muted ? "ambient" : "playback";
+}
+
 export function wake() {
   if (context === null) {
+    claim();
     context = new AudioContext();
     output = context.createGain();
     output.gain.value = muted ? 0 : 0.25;
@@ -105,6 +113,7 @@ export const isMuted = () => muted;
 
 export function mute(wanted) {
   muted = wanted;
+  claim();
   if (output) output.gain.value = muted ? 0 : 0.25;
   try {
     localStorage.setItem(MUTED, muted ? "yes" : "no");

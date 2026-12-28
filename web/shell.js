@@ -10,6 +10,7 @@ import { mount } from "./miri-gpu.js";
 import * as cabinet from "./cabinet.js";
 import * as keys from "./keys.js";
 import * as music from "./music.js";
+import { middle, pointAt, press, release } from "./pointer.js";
 import * as sound from "./sound.js";
 import * as touch from "./touch.js";
 
@@ -131,7 +132,12 @@ function describe(card, upgrade, levels) {
 }
 
 function showChoice({ wave, finaleLit, picks, offers, levels }) {
-  document.querySelectorAll(".card").forEach((card, i) => describe(card, offers[i], levels));
+  document.querySelectorAll(".card").forEach((card, i) => {
+    describe(card, offers[i], levels);
+    const [name, effect] = card.children;
+    // On a phone held upright a card is too small to read, so its words stand below as well.
+    element("offers").children[i].replaceChildren(create("b", name.textContent), ` ${effect.textContent}`);
+  });
   write(find("#choice .headline"), wave === WAVES ? "All clear" : `Wave ${wave} clear`);
   write(find("#choice .under"), `${number(finaleLit)} drones lit. Pick ${picks > 1 ? `${picks} upgrades` : "an upgrade"}.`);
 }
@@ -193,7 +199,10 @@ function stepBack() {
 }
 
 function showLeave() {
-  write(element("leave"), before.phase === FLYING && !isPaused ? "Pause" : "Step back");
+  const pauses = before.phase === FLYING && !isPaused;
+  write(element("leave"), pauses ? "Pause" : "Step back");
+  element("leave").dataset.icon = pauses ? "pause" : "back";
+  document.body.classList.toggle("busy", pauses);
 }
 
 let before = { phase: -1, awake: 0, card: -1, chain: 0, plates: 0, picks: 0, levels: 0, ended: false, asking: false, coins: 0, count: 0, finaleLit: 0, ship: -1, wave: 0, running: false, danger: 0, fired: 0, broken: [] };
@@ -219,6 +228,7 @@ function show(values) {
   element("clock").hidden = phase !== FLYING;
   element("news").hidden = phase !== FLYING || seconds > NEWS_SECONDS || chain > 0;
   element("choice").hidden = phase !== CHOOSING;
+  element("offers").hidden = phase !== CHOOSING;
   element("end").hidden = !ended;
   element("continue").hidden = !asking;
   element("ships").hidden = !waiting;
@@ -286,6 +296,7 @@ function showShip(chosen) {
 
 function showMute() {
   write(element("mute"), sound.isMuted() ? "Sound off" : "Sound on");
+  element("mute").dataset.icon = sound.isMuted() ? "silent" : "sound";
 }
 
 element("mute").addEventListener("click", () => {
@@ -293,6 +304,12 @@ element("mute").addEventListener("click", () => {
   showMute();
 });
 element("leave").addEventListener("click", stepBack);
+// The words of an offer pick its card.
+[...element("offers").children].forEach((offer, i) => offer.addEventListener("click", () => {
+  pointAt(...middle(document.querySelectorAll(".card")[i].getBoundingClientRect()));
+  press();
+  release();
+}));
 // A button that keeps the focus after a click would take the next press of a key.
 element("switches").addEventListener("pointerup", ({ target }) => setTimeout(() => target.blur()));
 document.addEventListener("pointerdown", ({ target }) => {
@@ -356,7 +373,7 @@ function watch(device) {
 
 async function start() {
   if (!navigator.gpu) {
-    explain("Afkade runs on your GPU through WebGPU, which this browser does not offer. An iPad or iPhone needs iPadOS or iOS 26, whichever browser it uses. On a computer, use a current Chrome or Edge, or Safari on macOS 26.");
+    explain("Afkade runs on your GPU through WebGPU, which this browser does not offer. An iPad or iPhone needs iPadOS or iOS 26, whichever browser it uses. On Android, use a current Chrome on Android 12 or later. On a computer, use a current Chrome or Edge, or Safari on macOS 26.");
     return;
   }
   const [program, ...pictures] = await Promise.all(["afkade.json", ...SHEETS].map(download));

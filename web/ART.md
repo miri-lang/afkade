@@ -14,6 +14,7 @@ its drones, and the desert below it. `undercity.webp` is that of the third, The 
 more and sharper, `coin.webp` the coin and `stick.webp` the joystick, cut out so that it can
 lean. `icon.png` and `touch-icon.png` are the coin again, and `card.jpg` a picture of the
 page for links to it.
+`switches.svg` has the switches of a touch screen. It is drawn by hand, as code.
 `web/cabinet.js` says where the screen and the slot are in the painting.
 
 `docs/screenshot.webp` is a picture of the game, so it shows this art too.
