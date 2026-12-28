@@ -11,12 +11,6 @@ import { pathToFileURL } from "node:url";
 
 import { deflateSync } from "node:zlib";
 
-const BOARD = [
-  "phase", "seconds", "score", "chain", "longest", "plates", "charge", "alive",
-  "wave", "picks", "left", "middle", "right", "card", "levels", "biggest",
-  "ship", "train", "fired", "mites", "darters", "cells", "insulators", "brutes",
-  "map", "coins", "count", "awake",
-];
 export const PHASE = { waiting: 0, flying: 1, finale: 2, over: 3, choosing: 4 };
 
 /**
@@ -31,6 +25,7 @@ export async function openStage(site, settings = [0, 0, 0, 0], art = null) {
   const { width, height } = manifest.canvas;
   manifest.buffers.find(({ name }) => name === "settings").initialData = settings;
   manifest.buffers.find(({ name }) => name === "art").initialData = art;
+  const { lanes } = manifest.buffers.find(({ name }) => name === "board");
 
   let device, format, texture, nextFrame;
   let milliseconds = 0;
@@ -56,7 +51,7 @@ export async function openStage(site, settings = [0, 0, 0, 0], art = null) {
   await mount(canvas, manifest, {
     statsBuffer: "board",
     statsHz: 1000,
-    onStats: (values) => { board = Object.fromEntries(BOARD.map((name, i) => [name, values[i]])); },
+    onStats: (values) => { board = Object.fromEntries(lanes.map(({ name }, i) => [name, values[i]])); },
   });
 
   return {

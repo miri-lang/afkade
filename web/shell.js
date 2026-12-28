@@ -24,7 +24,6 @@ const WAVE_SECONDS = 60;
 const SHEETS = ["art.webp", "dunes.webp", "undercity.webp"];
 // The danger of each map announces itself with a sound.
 const DANGERS = [sound.train, sound.beam, sound.surge];
-const KINDS = 5;
 const CURTAIN_SECONDS = 1.3;
 const CONTINUE_SECONDS = 10;
 const COINS_PER_RUN = 3;
@@ -207,10 +206,9 @@ function showLeave() {
 
 let before = { phase: -1, awake: 0, card: -1, chain: 0, plates: 0, picks: 0, levels: 0, ended: false, asking: false, coins: 0, count: 0, finaleLit: 0, ship: -1, wave: 0, running: false, danger: 0, fired: 0, broken: [] };
 
-function show(values) {
-  const [phase, seconds, score, chain, longest, plates, , , wave, picks, first, second, third, card, levels, biggest, ship, danger, fired, ...rest] = values;
-  const broken = rest.slice(0, KINDS);
-  const [map, coins, count, awake] = rest.slice(KINDS);
+function show(shown) {
+  const { phase, seconds, score, chain, longest, plates, wave, picks, card, levels, biggest, ship, danger, fired, map, coins, count, awake } = shown;
+  const broken = [shown.mites, shown.darters, shown.cells, shown.insulators, shown.brutes];
   const playing = phase === FLYING || phase === FINALE;
   const running = playing || phase === CHOOSING;
   // The chain goes back to 0 when it is counted, so its last value is kept.
@@ -218,7 +216,7 @@ function show(values) {
   // The last chain of a lost run may still be burning, so the result waits.
   const asking = phase === OVER && count > 0 && count < CONTINUE_SECONDS;
   const ended = phase === OVER && chain === 0 && count === 0 && seconds >= CURTAIN_SECONDS;
-  const board = { phase, score, chain, longest, plates, wave, picks, levels, biggest, finaleLit, ended, asking, coins, count, awake, card, ship, running, danger, fired, broken, offers: [first, second, third] };
+  const board = { phase, score, chain, longest, plates, wave, picks, levels, biggest, finaleLit, ended, asking, coins, count, awake, card, ship, running, danger, fired, broken, offers: [shown.first, shown.second, shown.third] };
 
   const left = WAVE_SECONDS - seconds;
   const waiting = phase === WAITING || ended;
@@ -368,7 +366,12 @@ async function sheets(responses, length) {
 // The driver writes what goes wrong on the console, which a tablet does not have.
 function watch(device) {
   device.addEventListener("uncapturederror", ({ error }) => explain(`Lumbolt cannot run on this GPU. ${error.message}`), { once: true });
-  device.lost.then(() => explain("The browser has taken the GPU away from the game. Load the page again to play."));
+}
+
+/** Says why the game stopped on its own. */
+function end({ reason, message }) {
+  if (reason === "device-lost") explain("The browser has taken the GPU away from the game. Load the page again to play.");
+  else explain(`The game has stopped on an error of its own. Load the page again to play. ${message}`);
 }
 
 async function start() {
@@ -384,7 +387,13 @@ async function start() {
   settings.initialData = [Math.floor(Math.random() * MOST_SEEDS), calm ? 1 : 0, Math.min(recall(SHIP), SHIPS.length - 1), touch.isTouchScreen ? 1 : 0];
   const art = manifest.buffers.find(({ name }) => name === "art");
   art.initialData = await sheets(pictures, art.length);
-  game = await mount(element("screen"), manifest, { statsBuffer: "board", statsHz: 20, onStats: show });
+  const board = manifest.buffers.find(({ name }) => name === "board");
+  game = await mount(element("screen"), manifest, {
+    statsBuffer: "board",
+    statsHz: 20,
+    onStats: (values) => show(Object.fromEntries(board.lanes.map(({ name }, i) => [name, values[i]]))),
+    onEnd: end,
+  });
   art.initialData = null;
   const { device } = element("screen").getContext("webgpu").getConfiguration?.() ?? {};
   if (device) watch(device);
