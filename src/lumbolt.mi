@@ -18,15 +18,15 @@
 //
 // The game itself is flat. Heights exist only in the picture.
 //
-// The rules and the shapes are plain functions of numbers in the files beside this one, where
-// a test can reach them. A kernel reads its buffers, asks them, and writes what they say.
+// The rules and the shapes are plain functions in the files beside this one, where a test can
+// reach them. A kernel reads its buffers, asks them, and writes what they say.
 //
 // `run` and `drone` come in pairs. A frame reads `_a` and writes `_b`, and the two trade
-// places before the next frame. `fields` names what they hold. The page fills `settings` and
+// places before the next frame. `fields` says what they hold. The page fills `settings` and
 // `art` before the first frame, and reads `board`, nothing else.
 //
-// TODO: when kernels take structs and methods, make the run, a drone, a wreck and an arc types
-// of their own, and give each part of the frame a file.
+// TODO: when kernels call methods, and a pass may live in another file, give the drones theirs
+// and each part of the frame a file.
 
 use system.collections.array
 use system.gpu.atomic
@@ -52,12 +52,12 @@ use local.tuning
 use local.upgrades
 use local.view
 
-// How many things there are, and how many numbers each of them takes in its buffer.
+// How many things there are, and how many numbers the run, an arc and a wreck take in their
+// buffers.
 // TODO: move these to the files that name the things when the web build can size a buffer by a
 // constant from another file.
 const RUN_FIELDS = 94
 const DRONES = 100000
-const DRONE_FIELDS = 8
 const TALLIES = 14
 const CELLS = 256 * 144
 const PIXELS = 1920 * 1080
@@ -106,8 +106,8 @@ const LOADOUT_PIXELS = LOADOUT_END * SCREEN_WIDTH
 
 gpu var run_a = Array<f32, RUN_FIELDS>()
 gpu var run_b = Array<f32, RUN_FIELDS>()
-gpu var drone_a = Array<f32, DRONES * DRONE_FIELDS>()
-gpu var drone_b = Array<f32, DRONES * DRONE_FIELDS>()
+gpu var drone_a = Array<Drone, DRONES>()
+gpu var drone_b = Array<Drone, DRONES>()
 gpu var tally = Array<Atomic<i32>, TALLIES>()
 
 // The first drone in each cell, and for each drone the next one in its cell.
@@ -166,26 +166,20 @@ const LAST_SHIP = 2
 const FINGERS = 3
 gpu var settings = Array<i32, 4>()
 
-// For the page: phase, seconds, score, chain, longest chain, plates, charge,
-// drones alive, wave, picks left, the three cards, the card under the pointer,
-// levels, biggest finale, the ship that flies or that a press would choose, 1 while a
-// train, a hot beam or a surge is announced, seconds since the last discharge, how many drones of
-// each kind have broken since the game was opened, the map, the coins this run has cost,
-// the seconds left to pay for another try, and 1 while somebody is at the machine.
-gpu var board = Array<f32, 28>()
+// For the page, which reads it some 20 times a second.
+gpu var board = Array<Board, 1>()
 
 forall x, y in 0..SCREEN_WIDTH, 0..SCREEN_HEIGHT
     paint[(y * SCREEN_WIDTH + x) * CHANNELS + 3] = 1.0
 
 // Before the first run a swarm drifts over the arena.
 forall i in 0..DRONES
-    let at = i * DRONE_FIELDS
     let x = chance(i, settings[SEED] as int) * ARENA_WIDTH
     let y = chance(i, settings[SEED] as int + 1) * ARENA_HEIGHT
     let left_out = i < DARTERS or i >= wanted_drones(TITLE_CROWD, WAVE_SECONDS)
-    drone_a[at + X] = x
-    drone_a[at + Y] = y
-    drone_a[at + BURN] = GONE if left_out or is_taken(YARD, x, y) else 0.0
+    drone_a[i].x = x
+    drone_a[i].y = y
+    drone_a[i].burn = GONE if left_out or is_taken(YARD, x, y) else 0.0
 
 forall i in 0..1
     run_a[PLAYER_X] = ARENA_WIDTH * 0.5
@@ -319,8 +313,8 @@ gpu frame
         else if ready and nearest != NOTHING_SIGHTED
             run_b[GUN] = 0.0
             run_b[TARGET] = target as f32
-            run_b[SHOT_X] = drone_a[target * DRONE_FIELDS + X]
-            run_b[SHOT_Y] = drone_a[target * DRONE_FIELDS + Y]
+            run_b[SHOT_X] = drone_a[target].x
+            run_b[SHOT_Y] = drone_a[target].y
 
     // The Darters. Until the warning begins, the next column is aimed at the player.
     forall i in 0..1
@@ -671,33 +665,40 @@ gpu frame
     forall i in 0..1
         let demo = is_set(run_b[DEMO])
         let levels = run_b[LEVELS] as int
+        let draw = run_b[DRAW] as int
         let train_comes = is_announced(run_b[TRAIN], TRAIN_EVERY, TRAIN_WARNING)
         let beam_comes = is_announced(run_b[SWEEP], SWEEP_EVERY, SWEEP_WARNING)
         let surge_comes = is_announced(run_b[SURGE], SURGE_EVERY, SURGE_WARNING)
-        board[0] = WAITING if demo else run_b[PHASE]
-        board[1] = run_b[CLOCK]
-        board[2] = run_b[SCORE]
-        board[3] = 0.0 if demo else run_b[CHAIN]
-        board[4] = run_b[LONGEST]
-        board[5] = run_b[PLATES]
-        board[6] = run_b[CHARGE]
-        board[7] = atomic_exchange(tally, ALIVE, 0 as i32) as f32
-        board[8] = run_b[WAVE]
-        board[9] = run_b[PICKS]
-        for card in 0..OFFERS
-            board[10 + card] = offered(levels, card, run_b[DRAW] as int) as f32
-        board[13] = card_under(run_b[POINTER_X] / PIXELS_PER_POINT, run_b[POINTER_Y] / PIXELS_PER_POINT) as f32
-        board[14] = 0.0 if demo else levels as f32
-        board[15] = run_b[BIGGEST]
-        board[16] = run_b[POINTED]
-        board[17] = flag((train_comes or beam_comes or surge_comes) and not demo)
-        board[18] = run_b[FIRED]
-        for kind in 0..KINDS
-            board[19 + kind] = atomic_add(tally, BROKEN + kind, 0 as i32) as f32
-        board[24] = run_b[MAP]
-        board[25] = run_b[COINS]
-        board[26] = run_b[COUNT]
-        board[27] = run_b[AWAKE]
+        let pointer_x = run_b[POINTER_X] / PIXELS_PER_POINT
+        let pointer_y = run_b[POINTER_Y] / PIXELS_PER_POINT
+        board[i].phase = WAITING if demo else run_b[PHASE]
+        board[i].seconds = run_b[CLOCK]
+        board[i].score = run_b[SCORE]
+        board[i].chain = 0.0 if demo else run_b[CHAIN]
+        board[i].longest = run_b[LONGEST]
+        board[i].plates = run_b[PLATES]
+        board[i].charge = run_b[CHARGE]
+        board[i].alive = atomic_exchange(tally, ALIVE, 0 as i32) as f32
+        board[i].wave = run_b[WAVE]
+        board[i].picks = run_b[PICKS]
+        board[i].first = offered(levels, 0, draw) as f32
+        board[i].second = offered(levels, 1, draw) as f32
+        board[i].third = offered(levels, 2, draw) as f32
+        board[i].card = card_under(pointer_x, pointer_y) as f32
+        board[i].levels = 0.0 if demo else levels as f32
+        board[i].biggest = run_b[BIGGEST]
+        board[i].ship = run_b[POINTED]
+        board[i].danger = flag((train_comes or beam_comes or surge_comes) and not demo)
+        board[i].fired = run_b[FIRED]
+        board[i].mites = tally[BROKEN + MITE] as f32
+        board[i].darters = tally[BROKEN + DARTER] as f32
+        board[i].cells = tally[BROKEN + CELL] as f32
+        board[i].insulators = tally[BROKEN + INSULATOR] as f32
+        board[i].brutes = tally[BROKEN + BRUTE] as f32
+        board[i].map = run_b[MAP]
+        board[i].coins = run_b[COINS]
+        board[i].count = run_b[COUNT]
+        board[i].awake = run_b[AWAKE]
 
     // The swarm.
 
@@ -740,39 +741,36 @@ gpu frame
 
     // Every living drone goes into the list of its cell, and a burning one adds its light.
     forall i in 0..DRONES
-        let at = i * DRONE_FIELDS
-        let burn = drone_a[at + BURN]
-        let cell = cell_at(drone_a[at + X], drone_a[at + Y])
+        let drone = drone_a[i]
+        let cell = cell_at(drone.x, drone.y)
         next[i] = NOBODY as i32
-        if burn >= 0.0: next[i] = atomic_exchange(first, cell, i as i32)
-        if burn > 0.0: atomic_add(burned, cell, ((1.0 - burn / BURN_SECONDS) * LIGHT_PARTS) as i32)
+        if drone.burn >= 0.0: next[i] = atomic_exchange(first, cell, i as i32)
+        if drone.burn > 0.0: atomic_add(burned, cell, ((1.0 - drone.burn / BURN_SECONDS) * LIGHT_PARTS) as i32)
 
     // The sparks that fly further than to the next drone. A cell remembers the frame in which
     // one landed there.
     forall i in 0..DRONES
-        let at = i * DRONE_FIELDS
-        let x = drone_a[at + X]
-        let y = drone_a[at + Y]
+        let drone = drone_a[i]
         let tick = run_b[TICK] as int
-        let was_lit = drone_a[at + BURN] == JUST_LIT
+        let was_lit = drone.burn == JUST_LIT
         // A Cell bursts.
         if was_lit and kind_of(i, run_b[WAVE] as int) == CELL
             for spark in 0..BURST_THROWS
-                let to_x = x + scattered_x(spark, BURST_THROWS, BURST_REACH)
-                let to_y = y + scattered_y(spark, BURST_THROWS, BURST_REACH)
+                let to_x = drone.x + scattered_x(spark, BURST_THROWS, BURST_REACH)
+                let to_y = drone.y + scattered_y(spark, BURST_THROWS, BURST_REACH)
                 atomic_exchange(landed, cell_at(to_x, to_y), tick as i32)
         // Over water the sparks of any drone run along the canal.
-        if was_lit and run_b[MAP] as int == UNDERCITY and from_water(x, y) < 0.0
+        if was_lit and run_b[MAP] as int == UNDERCITY and from_water(drone.x, drone.y) < 0.0
             for spark in 0..WATER_THROWS
-                let to_x = x + scattered_x(spark, WATER_THROWS, WATER_REACH)
-                let to_y = y + scattered_y(spark, WATER_THROWS, WATER_REACH)
+                let to_x = drone.x + scattered_x(spark, WATER_THROWS, WATER_REACH)
+                let to_y = drone.y + scattered_y(spark, WATER_THROWS, WATER_REACH)
                 if from_water(to_x, to_y) < 0.0: atomic_exchange(landed, cell_at(to_x, to_y), tick as i32)
         // A dying chain leaps.
-        if is_set(run_b[LEAPING]) and drone_a[at + BURN] > 0.0
+        if is_set(run_b[LEAPING]) and drone.burn > 0.0
             for spark in 0..LEAP_THROWS
                 let angle = any_angle(i, (tick + spark) * 2)
                 let distance = mix(LEAP_NEAREST, LEAP_FARTHEST, chance(i, (tick + spark) * 2 + 1))
-                let to = cell_at(x + cos(angle) * distance, y + sin(angle) * distance)
+                let to = cell_at(drone.x + cos(angle) * distance, drone.y + sin(angle) * distance)
                 atomic_exchange(landed, to, tick as i32)
 
     // How far the player is from each cell, around the stacks. A cell looks for the shortest
@@ -795,7 +793,6 @@ gpu frame
     // Every drone looks around, moves, and is lit or breaks. What the run needs to know in the
     // next frame it counts in `tally`.
     forall i in 0..DRONES
-        let at = i * DRONE_FIELDS
         let phase = run_b[PHASE]
         let step = run_b[STEP]
         let draw = run_b[LUCK] as int
@@ -810,99 +807,90 @@ gpu frame
             wanted_drones(TITLE_CROWD, WAVE_SECONDS)
         let kind = kind_of(i, wave)
         let darter = kind == DARTER
-        var x = drone_a[at + X]
-        var y = drone_a[at + Y]
-        var vx = drone_a[at + VX]
-        var vy = drone_a[at + VY]
-        var burn = drone_a[at + BURN]
-        var root_x = drone_a[at + ROOT_X]
-        var root_y = drone_a[at + ROOT_Y]
-        var jumps = drone_a[at + JUMPS] as int
+        var drone = drone_a[i]
 
         // An unlit drone looks at those in the cells around it: how to keep apart from them,
         // whether an Insulator shields it, and whether one passes its spark on. Of those that
         // do, its bolt goes on from the one closest to a root.
-        let column = cell_column(x)
-        let row = cell_row(y)
+        let column = cell_column(drone.x)
+        let row = cell_row(drone.y)
         let cell = row * CELLS_ACROSS + column
         var push_x = 0.0
         var push_y = 0.0
         var insulated = kind == INSULATOR
         var caught = landed[cell] as int == run_b[TICK] as int
         var fewest = SPENT
-        var parent_x = x
-        var parent_y = y
-        if burn == 0.0
+        var parent_x = drone.x
+        var parent_y = drone.y
+        if drone.burn == 0.0
             let gap = spark_gap(level(levels, LONG_ARC))
             for near_row in max(0, row - 1)..min(CELLS_DOWN, row + 2)
                 for near_column in max(0, column - 1)..min(CELLS_ACROSS, column + 2)
                     var other = first[near_row * CELLS_ACROSS + near_column] as int
                     while other != NOBODY
                         if other != i
-                            let theirs = other * DRONE_FIELDS
+                            let theirs = drone_a[other]
                             let their_kind = kind_of(other, wave)
-                            let their_burn = drone_a[theirs + BURN]
-                            let their_jumps = drone_a[theirs + JUMPS] as int
-                            let dx = x - drone_a[theirs + X]
-                            let dy = y - drone_a[theirs + Y]
+                            let dx = drone.x - theirs.x
+                            let dy = drone.y - theirs.y
                             let distance = sqrt(dx * dx + dy * dy)
                             let room = elbow_room(distance - kind_room(kind, their_kind)) / max(distance, 0.01)
                             push_x += dx * room
                             push_y += dy * room
                             if their_kind == INSULATOR
-                                if their_burn == 0.0 and distance < SHIELD_REACH: insulated = true
-                            else if passes_spark(their_burn, distance, gap)
+                                if theirs.burn == 0.0 and distance < SHIELD_REACH: insulated = true
+                            else if passes_spark(theirs.burn, distance, gap)
                                 caught = true
-                                if their_jumps < fewest
+                                if theirs.jumps < fewest
                                     // One that ended an arc is itself a root.
-                                    let is_root = their_jumps == 0
-                                    fewest = their_jumps
-                                    parent_x = drone_a[theirs + (X if is_root else ROOT_X)]
-                                    parent_y = drone_a[theirs + (Y if is_root else ROOT_Y)]
+                                    let is_root = theirs.jumps == 0
+                                    fewest = theirs.jumps
+                                    parent_x = theirs.x if is_root else theirs.root_x
+                                    parent_y = theirs.y if is_root else theirs.root_y
                         other = next[other] as int
 
         if is_set(run_b[STARTING])
             // A new swarm, with room around the player.
-            x = chance(i, draw) * ARENA_WIDTH
-            y = chance(i, draw + 1) * ARENA_HEIGHT
-            vx = 0.0
-            vy = 0.0
-            root_x = 0.0
-            let crowded = apart(x, y, player_x, player_y) < START_CLEARING
-            let taken = way[cell_at(x, y)] as int == NO_WAY
-            burn = GONE if darter or i >= wanted or crowded or taken else 0.0
-        else if burn == GONE and darter
+            drone.x = chance(i, draw) * ARENA_WIDTH
+            drone.y = chance(i, draw + 1) * ARENA_HEIGHT
+            drone.vx = 0.0
+            drone.vy = 0.0
+            drone.root_x = 0.0
+            let crowded = apart(drone.x, drone.y, player_x, player_y) < START_CLEARING
+            let taken = way[cell_at(drone.x, drone.y)] as int == NO_WAY
+            drone.burn = GONE if darter or i >= wanted or crowded or taken else 0.0
+        else if drone.burn == GONE and darter
             if is_set(run_b[DARTING])
                 let ahead_x = cos(run_b[DART_ANGLE])
                 let ahead_y = sin(run_b[DART_ANGLE])
-                x = run_b[DART_X] - ahead_x * dart_runup(i) - ahead_y * dart_side(i)
-                y = run_b[DART_Y] - ahead_y * dart_runup(i) + ahead_x * dart_side(i)
-                vx = ahead_x * DART_SPEED
-                vy = ahead_y * DART_SPEED
-                burn = 0.0
-        else if burn == GONE
+                drone.x = run_b[DART_X] - ahead_x * dart_runup(i) - ahead_y * dart_side(i)
+                drone.y = run_b[DART_Y] - ahead_y * dart_runup(i) + ahead_x * dart_side(i)
+                drone.vx = ahead_x * DART_SPEED
+                drone.vy = ahead_y * DART_SPEED
+                drone.burn = 0.0
+        else if drone.burn == GONE
             // One that broke comes back somewhere around the player, out of sight.
             if phase == FLYING and i < wanted and chance(i, draw) < RETURN_RATE * step
                 let angle = any_angle(i, draw + 1)
                 let distance = mix(RETURN_NEAREST, RETURN_FARTHEST, chance(i, draw + 2))
-                x = player_x + cos(angle) * distance
-                y = player_y + sin(angle) * distance
-                vx = 0.0
-                vy = 0.0
-                root_x = 0.0
-                let inside = x >= 0.0 and x <= ARENA_WIDTH and y >= 0.0 and y <= ARENA_HEIGHT
-                if inside and way[cell_at(x, y)] as int != NO_WAY: burn = 0.0
-        else if burn > 0.0
-            burn += step
-            if burn > BURN_SECONDS: burn = GONE
+                drone.x = player_x + cos(angle) * distance
+                drone.y = player_y + sin(angle) * distance
+                drone.vx = 0.0
+                drone.vy = 0.0
+                drone.root_x = 0.0
+                let inside = drone.x >= 0.0 and drone.x <= ARENA_WIDTH and drone.y >= 0.0 and drone.y <= ARENA_HEIGHT
+                if inside and way[cell_at(drone.x, drone.y)] as int != NO_WAY: drone.burn = 0.0
+        else if drone.burn > 0.0
+            drone.burn += step
+            if drone.burn > BURN_SECONDS: drone.burn = GONE
         else
-            let distance = max(apart(x, y, player_x, player_y), 0.01)
+            let distance = max(apart(drone.x, drone.y, player_x, player_y), 0.01)
             let here = way[cell] as int
 
             // Straight to the player, or around what stands between them.
-            var ahead_x = (player_x - x) / distance
-            var ahead_y = (player_y - y) / distance
-            let next_cell = cell_at(x + ahead_x * CELL_SIZE, y + ahead_y * CELL_SIZE)
+            var ahead_x = (player_x - drone.x) / distance
+            var ahead_y = (player_y - drone.y) / distance
+            let next_cell = cell_at(drone.x + ahead_x * CELL_SIZE, drone.y + ahead_y * CELL_SIZE)
             let hidden = is_detour(here, distance) or way[next_cell] as int == NO_WAY
             if hidden
                 let way_x = downhill(way[cell_left(cell)] as int, here, way[cell_right(cell)] as int)
@@ -931,70 +919,70 @@ gpu frame
                 aim_x = ahead_x * speed
                 aim_y = ahead_y * speed
             if not darter
-                vx = eased(vx, aim_x, grip, step)
-                vy = eased(vy, aim_y, grip, step)
+                drone.vx = eased(drone.vx, aim_x, grip, step)
+                drone.vy = eased(drone.vy, aim_y, grip, step)
 
             // The finale holds its breath: the crowd stays as it was gathered.
             if darter and phase != FINALE
-                x += vx * step
-                y += vy * step
-                let flown = has_flown(x, y, vx, vy, run_b[DART_X], run_b[DART_Y])
-                if flown or way[cell_at(x, y)] as int == NO_WAY: burn = GONE
+                drone.x += drone.vx * step
+                drone.y += drone.vy * step
+                let flown = has_flown(drone.x, drone.y, drone.vx, drone.vy, run_b[DART_X], run_b[DART_Y])
+                if flown or way[cell_at(drone.x, drone.y)] as int == NO_WAY: drone.burn = GONE
             else if pulled or phase != FINALE
                 // One axis at a time, so a drone at a wall slides along it.
-                let pushed_x = x + vx * step + clamp(push_x, -LONGEST_PUSH, LONGEST_PUSH)
-                let pushed_y = y + vy * step + clamp(push_y, -LONGEST_PUSH, LONGEST_PUSH)
+                let pushed_x = drone.x + drone.vx * step + clamp(push_x, -LONGEST_PUSH, LONGEST_PUSH)
+                let pushed_y = drone.y + drone.vy * step + clamp(push_y, -LONGEST_PUSH, LONGEST_PUSH)
                 let to_x = clamp(pushed_x, 0.0, ARENA_WIDTH)
                 let to_y = clamp(pushed_y, 0.0, ARENA_HEIGHT)
-                if way[cell_at(to_x, y)] as int != NO_WAY: x = to_x
-                if way[cell_at(x, to_y)] as int != NO_WAY: y = to_y
+                if way[cell_at(to_x, drone.y)] as int != NO_WAY: drone.x = to_x
+                if way[cell_at(drone.x, to_y)] as int != NO_WAY: drone.y = to_y
 
             // What lights a drone. Another drone, unless something shields it.
-            let from_grounder = apart(x, y, run_b[GROUNDER_X], run_b[GROUNDER_Y])
+            let from_grounder = apart(drone.x, drone.y, run_b[GROUNDER_X], run_b[GROUNDER_Y])
             let in_ring = run_b[GROUNDER] > 0.0 and from_grounder < grounder_ring(wave)
             if in_ring or insulated: caught = false
             // The player's spark, the mine, a tracer, and the line it draws to the mine.
             let by_player = distance < run_b[SPARK]
-            let by_mine = apart(x, y, run_b[BLAST_X], run_b[BLAST_Y]) < run_b[BLAST]
+            let by_mine = apart(drone.x, drone.y, run_b[BLAST_X], run_b[BLAST_Y]) < run_b[BLAST]
             if by_player or by_mine: caught = true
             if run_b[SPARK] > 0.0 and level(levels, TRACER) > 0
-                let from_tracer = from_line(x, y, player_x, player_y, run_b[BEAM_X], run_b[BEAM_Y])
-                let from_wire = from_line(x, y, player_x, player_y, run_b[BLAST_X], run_b[BLAST_Y])
+                let from_tracer = from_line(drone.x, drone.y, player_x, player_y, run_b[BEAM_X], run_b[BEAM_Y])
+                let from_wire = from_line(drone.x, drone.y, player_x, player_y, run_b[BLAST_X], run_b[BLAST_Y])
                 if from_tracer < TRACER_HALF_WIDTH: caught = true
                 if run_b[BLAST] > 0.0 and from_wire < TRACER_HALF_WIDTH: caught = true
             // The Grounder's ring when it bursts, the hot beam, and the surge.
-            let by_beam = apart(x, y, run_b[HOT_X], run_b[HOT_Y]) < run_b[HOT]
-            let by_surge = is_set(run_b[LIVE]) and canal_gap(run_b[CANAL] as int, x, y) < 0.0
+            let by_beam = apart(drone.x, drone.y, run_b[HOT_X], run_b[HOT_Y]) < run_b[HOT]
+            let by_surge = is_set(run_b[LIVE]) and canal_gap(run_b[CANAL] as int, drone.x, drone.y) < 0.0
             if from_grounder < run_b[BURST] or by_beam or by_surge: caught = true
             if kind == BRUTE
                 // The first spark cracks the shell.
-                if root_x > 0.0: root_x += step
-                if caught and root_x == 0.0: root_x = JUST_LIT
-                if root_x < CRACK_SECONDS: caught = false
-            if caught and burn == 0.0
-                burn = JUST_LIT
+                if drone.root_x > 0.0: drone.root_x += step
+                if caught and drone.root_x == 0.0: drone.root_x = JUST_LIT
+                if drone.root_x < CRACK_SECONDS: caught = false
+            if caught and drone.burn == 0.0
+                drone.burn = JUST_LIT
                 atomic_add(tally, LIT, kind_worth(kind) as i32)
                 // It takes a bolt further, ends an arc of it, or begins a new one.
                 let shortest = arc_jumps(run_b[WIDE])
                 let luck = chance(i, draw + 3)
-                root_x = parent_x
-                root_y = parent_y
-                jumps = jumped_on(fewest, shortest + ARC_SLACK)
-                if jumps == SPENT and luck < NEW_ROOTS
-                    root_x = x
-                    root_y = y
-                    jumps = 0
-                if jumps >= shortest and jumps < SPENT and luck < ARC_SHARE: jumps = 0
+                drone.root_x = parent_x
+                drone.root_y = parent_y
+                drone.jumps = jumped_on(fewest, shortest + ARC_SLACK) as i32
+                if drone.jumps == SPENT and luck < NEW_ROOTS
+                    drone.root_x = drone.x
+                    drone.root_y = drone.y
+                    drone.jumps = 0
+                if drone.jumps >= shortest and drone.jumps < SPENT and luck < ARC_SHARE: drone.jumps = 0
                 if by_player
-                    root_x = player_x
-                    root_y = player_y
-                    jumps = 0 if luck < FIRST_ARCS else 1
+                    drone.root_x = player_x
+                    drone.root_y = player_y
+                    drone.jumps = 0 if luck < FIRST_ARCS else 1
 
             if phase == FLYING
                 // It breaks on the hull, and hurts it unless the player is safe.
                 let touch = TOUCH_RADIUS + (BRUTE_HULL if kind == BRUTE else 0.0)
                 if distance < touch and run_b[SAFE] <= 0.0
-                    burn = GONE
+                    drone.burn = GONE
                     atomic_add(tally, TOUCHING, kind_weight(kind) as i32)
                 if distance < CHARGE_RADIUS: atomic_add(tally, NEAR, 1 as i32)
                 // The gun takes the nearest one, but an Insulator before others.
@@ -1002,18 +990,11 @@ gpu frame
                 if distance < GUN_RANGE and is_target(kind) and not hidden
                     atomic_min(tally, NEAREST, sighting(seems, i) as i32)
                 let is_shot = i == run_b[TARGET] as int
-                if is_shot or under_train(x, y, run_b[TRAIN], run_b[TRACK]): burn = GONE
+                if is_shot or under_train(drone.x, drone.y, run_b[TRAIN], run_b[TRACK]): drone.burn = GONE
 
-        if burn > 0.0: atomic_add(tally, BURNING, 1 as i32)
-        if burn != GONE: atomic_add(tally, ALIVE, 1 as i32)
-        drone_b[at + X] = x
-        drone_b[at + Y] = y
-        drone_b[at + VX] = vx
-        drone_b[at + VY] = vy
-        drone_b[at + BURN] = burn
-        drone_b[at + ROOT_X] = root_x
-        drone_b[at + ROOT_Y] = root_y
-        drone_b[at + JUMPS] = jumps as f32
+        if drone.burn > 0.0: atomic_add(tally, BURNING, 1 as i32)
+        if drone.burn != GONE: atomic_add(tally, ALIVE, 1 as i32)
+        drone_b[i] = drone
 
     // The map in the picture. From here on things have heights.
 
@@ -1208,13 +1189,13 @@ gpu frame
     // drone as light, wider than its body, where nothing stands in front of it. Of the others
     // each pixel keeps the one in front.
     forall i in 0..DRONES
-        let at = i * DRONE_FIELDS
+        let drone = drone_b[i]
         let zoom = run_b[ZOOM]
-        let depth = down(drone_b[at + X], drone_b[at + Y])
-        let x = on_screen(across(drone_b[at + X], drone_b[at + Y]), run_b[CAMERA_X], zoom, SCREEN_WIDTH)
+        let depth = down(drone.x, drone.y)
+        let x = on_screen(across(drone.x, drone.y), run_b[CAMERA_X], zoom, SCREEN_WIDTH)
         let y = on_screen(depth - DRONE_HOVER * LIFT, run_b[CAMERA_Y], zoom, SCREEN_HEIGHT)
-        let size = drawn_size(kind_of(i, run_b[WAVE] as int), drone_b[at + BURN], zoom)
-        if drone_b[at + BURN] != GONE and is_on_screen(x, y, size * 0.5)
+        let size = drawn_size(kind_of(i, run_b[WAVE] as int), drone.burn, zoom)
+        if drone.burn != GONE and is_on_screen(x, y, size * 0.5)
             let count = tiles_across(size) * tiles_across(size)
             let start = atomic_add(tally, TILED, count as i32) as int
             for tile in 0..min(count, TILES - start)
@@ -1223,15 +1204,14 @@ gpu frame
         if entry < tally[TILED] as int
             let i = tiles[entry] as int / TILES_EACH
             let tile = tiles[entry] as int % TILES_EACH
-            let at = i * DRONE_FIELDS
-            let burn = drone_b[at + BURN]
+            let drone = drone_b[i]
             let zoom = run_b[ZOOM]
             let map = run_b[MAP] as int
             let kind = kind_of(i, run_b[WAVE] as int)
-            let depth = down(drone_b[at + X], drone_b[at + Y])
-            let x = on_screen(across(drone_b[at + X], drone_b[at + Y]), run_b[CAMERA_X], zoom, SCREEN_WIDTH)
+            let depth = down(drone.x, drone.y)
+            let x = on_screen(across(drone.x, drone.y), run_b[CAMERA_X], zoom, SCREEN_WIDTH)
             let y = on_screen(depth - DRONE_HOVER * LIFT, run_b[CAMERA_Y], zoom, SCREEN_HEIGHT)
-            let size = drawn_size(kind, burn, zoom)
+            let size = drawn_size(kind, drone.burn, zoom)
             let copy = level_for(DRONE_TEXELS as f32 / size)
             // The rare kinds stand out of a crowd of Mites.
             let body = body_at(depth + (0.0 if kind == MITE else 8.0), i) as i32
@@ -1243,9 +1223,9 @@ gpu frame
                     let dx = pixel_x(pixel) - x
                     let dy = pixel_y(pixel) - y
                     let from_middle = sqrt(dx * dx + dy * dy)
-                    if burn > 0.0
+                    if drone.burn > 0.0
                         let below = in_arena(pixel_y(pixel), run_b[CAMERA_Y], zoom, SCREEN_HEIGHT)
-                        let light = falloff(from_middle, size * 0.5 + 0.5) * flame(burn)
+                        let light = falloff(from_middle, size * 0.5 + 0.5) * flame(drone.burn)
                         if is_clear(ground[pixel * CHANNELS + 3], below, depth)
                             atomic_add(embers, pixel, (light * LIGHT_PARTS) as i32)
                     else if kind == MITE or size < SPECK
@@ -1261,35 +1241,32 @@ gpu frame
     // What broke in this frame leaves wrecks. First the drones: they are thrown away from what
     // broke them.
     forall i in 0..DRONES
-        let at = i * DRONE_FIELDS
-        let x = drone_b[at + X]
-        let y = drone_b[at + Y]
-        let burn = drone_b[at + BURN]
+        let drone = drone_b[i]
         let zoom = run_b[ZOOM]
         let kind = kind_of(i, run_b[WAVE] as int)
-        let lit = burn == JUST_LIT
+        let lit = drone.burn == JUST_LIT
         // A Darter at the end of its flight is gone, but not broken.
-        let flown = has_flown(x, y, drone_b[at + VX], drone_b[at + VY], run_b[DART_X], run_b[DART_Y])
-        let ended = drone_a[at + BURN] == 0.0 and burn == GONE and not is_set(run_b[STARTING])
+        let flown = has_flown(drone.x, drone.y, drone.vx, drone.vy, run_b[DART_X], run_b[DART_Y])
+        let ended = drone_a[i].burn == 0.0 and drone.burn == GONE and not is_set(run_b[STARTING])
         let broken = ended and not (kind == DARTER and flown)
-        let screen_x = on_screen(across(x, y), run_b[CAMERA_X], zoom, SCREEN_WIDTH)
-        let screen_y = on_screen(down(x, y), run_b[CAMERA_Y], zoom, SCREEN_HEIGHT)
+        let screen_x = on_screen(across(drone.x, drone.y), run_b[CAMERA_X], zoom, SCREEN_WIDTH)
+        let screen_y = on_screen(down(drone.x, drone.y), run_b[CAMERA_Y], zoom, SCREEN_HEIGHT)
         if (broken or lit) and is_on_screen(screen_x, screen_y, SIGHT_MARGIN)
             atomic_add(tally, BROKEN + kind, 1 as i32)
             // Of a crowd of burning Mites only some are shown, and none in the wide view.
             let lucky = chance(i, run_b[LUCK] as int + 6) < SHATTER_SHARE * (1.0 - run_b[WIDE])
             if broken or kind != MITE or lucky
-                let distance = max(apart(x, y, run_b[PLAYER_X], run_b[PLAYER_Y]), 0.01)
+                let distance = max(apart(drone.x, drone.y, run_b[PLAYER_X], run_b[PLAYER_Y]), 0.01)
                 var thrown f32 = SHOT_THROW if i == run_b[TARGET] as int else HULL_THROW
                 if lit: thrown = 0.0
-                var thrown_x = (x - run_b[PLAYER_X]) / distance * thrown
-                let thrown_y = (y - run_b[PLAYER_Y]) / distance * thrown
-                if under_train(x, y, run_b[TRAIN], run_b[TRACK]): thrown_x = TRAIN_THROW
+                var thrown_x = (drone.x - run_b[PLAYER_X]) / distance * thrown
+                let thrown_y = (drone.y - run_b[PLAYER_Y]) / distance * thrown
+                if under_train(drone.x, drone.y, run_b[TRAIN], run_b[TRACK]): thrown_x = TRAIN_THROW
                 let several = BRUTE_WRECKS if kind == BRUTE else 1
                 for _wreck in 0..several
                     let wreck = atomic_add(tally, WRECKED, 1 as i32) as int % WRECKS * WRECK_FIELDS
-                    atomic_exchange(wrecks, wreck + WRECK_X, (x * LENGTH_PARTS) as i32)
-                    atomic_exchange(wrecks, wreck + WRECK_Y, (y * LENGTH_PARTS) as i32)
+                    atomic_exchange(wrecks, wreck + WRECK_X, (drone.x * LENGTH_PARTS) as i32)
+                    atomic_exchange(wrecks, wreck + WRECK_Y, (drone.y * LENGTH_PARTS) as i32)
                     atomic_exchange(wrecks, wreck + THROWN_X, (thrown_x * LENGTH_PARTS) as i32)
                     atomic_exchange(wrecks, wreck + THROWN_Y, (thrown_y * LENGTH_PARTS) as i32)
                     atomic_exchange(wrecks, wreck + MATERIAL, kind as i32)
@@ -1377,12 +1354,12 @@ gpu frame
 
     // The lightning. A drone that was lit just now may be where an arc ends.
     forall i in 0..DRONES
-        let at = i * DRONE_FIELDS
-        if drone_b[at + BURN] == JUST_LIT and drone_b[at + JUMPS] == 0.0
-            let tail_x = across(drone_b[at + ROOT_X], drone_b[at + ROOT_Y])
-            let tail_y = down(drone_b[at + ROOT_X], drone_b[at + ROOT_Y])
-            let head_x = across(drone_b[at + X], drone_b[at + Y])
-            let head_y = down(drone_b[at + X], drone_b[at + Y])
+        let drone = drone_b[i]
+        if drone.burn == JUST_LIT and drone.jumps == 0
+            let tail_x = across(drone.root_x, drone.root_y)
+            let tail_y = down(drone.root_x, drone.root_y)
+            let head_x = across(drone.x, drone.y)
+            let head_y = down(drone.x, drone.y)
             let screen_x = on_screen(head_x, run_b[CAMERA_X], run_b[ZOOM], SCREEN_WIDTH)
             let screen_y = on_screen(head_y, run_b[CAMERA_Y], run_b[ZOOM], SCREEN_HEIGHT)
             // An arc is long, so it may show although it ends outside.
@@ -1523,15 +1500,15 @@ gpu frame
         if number >= DRONES
             shard_colour(number - DRONES, map, red, green, blue)
         else if bodies[pixel] > 0
-            let drone = number * DRONE_FIELDS
+            let drone = drone_b[number]
             let kind = kind_of(number, run_b[WAVE] as int)
             let size = kind_size(kind)
-            let depth = down(drone_b[drone + X], drone_b[drone + Y])
+            let depth = down(drone.x, drone.y)
             // At a wall it stands in front of it with its whole width.
             if is_clear(high, below, depth + size * 0.35)
                 drone_depth = depth
                 let copy = level_for(DRONE_TEXELS as f32 / (size * zoom))
-                var u = (right - across(drone_b[drone + X], drone_b[drone + Y])) / size + 0.5
+                var u = (right - across(drone.x, drone.y)) / size + 0.5
                 var v = (below - depth + DRONE_HOVER * LIFT) / size + 0.5
                 if size * zoom < SPECK
                     u = GLINT_X
@@ -1551,7 +1528,7 @@ gpu frame
                 // Those the spark would light are gold, and those that feed the charge pulse
                 // toward the player.
                 let charge = run_b[CHARGE]
-                let distance = apart(drone_b[drone + X], drone_b[drone + Y], run_b[PLAYER_X], run_b[PLAYER_Y])
+                let distance = apart(drone.x, drone.y, run_b[PLAYER_X], run_b[PLAYER_Y])
                 let flying = run_b[PHASE] == FLYING
                 if flying and charge >= LEAST_CHARGE and distance < charge * SPARK_REACH
                     let light = (red + green + blue) / 3.0
@@ -1562,7 +1539,7 @@ gpu frame
                     let pulse = fract(distance / 45.0 + run_b[TIME] * 1.6)
                     add_light(red, green, blue, pulse * pulse, 0.35, 0.5, 0.5)
                 // Through a cracked shell the fire shows.
-                if kind == BRUTE and drone_b[drone + ROOT_X] > 0.0
+                if kind == BRUTE and drone.root_x > 0.0
                     red += 0.45
                     green += 0.18
 

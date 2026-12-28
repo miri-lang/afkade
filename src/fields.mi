@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) Viacheslav Shynkarenko
 
-// What the numbers in the device's buffers mean. A buffer holds plain numbers, so whatever
-// has several parts, like a drone, takes a few places in a row, and a name here says which
-// place is which. How many places each one takes is in `lumbolt`, beside the buffers.
+// What the device's buffers hold. A drone and the board are types of their own. The run is a row
+// of numbers, and so is what many threads write to at once, like the tally or the arcs: a name
+// here says which place is which. How many places each of these takes is in `lumbolt`, beside
+// the buffers.
+//
+// TODO: make the run a type too when a buffer holds one of more than 32 numbers.
 
 use system.math
 use local.arena
@@ -171,20 +174,56 @@ const FINALE = 2.0
 const OVER = 3.0
 const CHOOSING = 4.0
 
-// The fields of one drone. `BURN` is the seconds since it was lit: 0 before
-// that, and `GONE` for a place in the swarm that is empty.
-const X = 0
-const Y = 1
-const VX = 2
-const VY = 3
-const BURN = 4
-// The root of its bolt, and the jumps from there: 0 where an arc ends. Before it is lit a
-// Brute keeps the seconds since its shell cracked in `ROOT_X`.
-const ROOT_X = 5
-const ROOT_Y = 6
-const JUMPS = 7
+/// One drone: its place and speed, and `burn`, the seconds since it was lit: 0 before that, and
+/// `GONE` for a place in the swarm that is empty. Then the root of its bolt, and the jumps from
+/// there: 0 where an arc ends. Before it is lit a Brute keeps the seconds since its shell cracked
+/// in `root_x`.
+struct Drone
+    x f32
+    y f32
+    vx f32
+    vy f32
+    burn f32
+    root_x f32
+    root_y f32
+    jumps i32
+
 const GONE = -1.0
 const JUST_LIT = 0.0001
+
+/// What the page may know of the run, which it finds by these names. `first`, `second` and
+/// `third` are the upgrades on the three cards, and `card` is the one under the pointer.
+/// `danger` is 1 while a train, a hot beam or a surge is announced. The kinds count how many of
+/// each have broken since the game was opened.
+struct Board
+    phase f32
+    seconds f32
+    score f32
+    chain f32
+    longest f32
+    plates f32
+    charge f32
+    alive f32
+    wave f32
+    picks f32
+    first f32
+    second f32
+    third f32
+    card f32
+    levels f32
+    biggest f32
+    ship f32
+    danger f32
+    fired f32
+    mites f32
+    darters f32
+    cells f32
+    insulators f32
+    brutes f32
+    map f32
+    coins f32
+    count f32
+    awake f32
 
 // What the swarm counts for the next frame's run.
 const TOUCHING = 0

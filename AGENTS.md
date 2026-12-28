@@ -40,7 +40,7 @@ the commit in `.miri-version`; CI does.
 | Path | What it holds |
 |---|---|
 | `src/lumbolt.mi` | The program: device buffers, seed kernels, the `gpu frame` block. |
-| `src/fields.mi` | What the numbers in those buffers mean: a name for each field. |
+| `src/fields.mi` | What those buffers hold: the types of their elements, and a name for each number of the rest. |
 | `src/<topic>.mi` | Functions the kernels call, one topic per file, imported with `use local.<topic>`. |
 | `src/<topic>_test.mi` | Their tests. |
 | `web/` | The page around the game. |
@@ -96,8 +96,8 @@ kernel or a function, not as a framework layer.
   topic: it changes `run_b` in place and finds what the topics above it decided.
 - A function that has several results, such as the three parts of a colour, gives them
   through `out` parameters.
-- Device buffers hold 32-bit numbers. `bool` and 64-bit elements do not run on
-  the web.
+- Device buffers hold 32-bit numbers, vectors of them, and types with up to 32 of them.
+  `bool` and 64-bit elements do not run on the web.
 - Every source file, in any language, opens with the two lines the others carry:
   the SPDX licence and the copyright. A Miri file with something to explain says
   it in a comment below them and above its `use` lines: what it does, which
