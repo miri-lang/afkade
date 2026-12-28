@@ -82,8 +82,8 @@ kernel or a function, not as a framework layer.
 
 - The code is what a fluent author would write: minimal, and obvious to read.
 - Choosing one of several values is a `match`, or a table when the choice is by
-  number. In a function that a kernel calls, `match` does not work yet: use early
-  returns and leave a `TODO` (§5).
+  number. A name in an arm takes the value instead of comparing it, so a named constant
+  goes into a guard: `_ if side == ROOF: 1.0`.
 - Full words for names: `lamp_radius`, not `lr`. `x`, `y`, `dx`, `dy` are fine.
   `snake_case` for functions and variables, `UpperCamelCase` for types,
   `SCREAMING_SNAKE_CASE` for constants.
@@ -143,7 +143,7 @@ the feature it interrupted.
    Give the repro, what happens, what should happen, and the compiler commit.
 3. **Then write it differently, so the game can move.** Keep the workaround
    small, and mark it with a comment that says what to do once the language is
-   fixed: `// TODO: rewrite with match when it works in kernels.` Never put a
+   fixed: `// TODO: use a bit shift when kernels have it.` Never put a
    task id or a link to the tracker in it.
 4. **A missing feature is reported too**, as what the game needs to do and why
    today's language cannot, not as a proposed syntax.

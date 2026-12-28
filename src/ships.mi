@@ -37,11 +37,11 @@ fn shown_x(ship int) f32
 
 /// The upgrade `ship` starts a run with.
 fn ship_upgrade(ship int) int
-    // TODO: rewrite with `match` when it works in kernels.
-    if ship == 0: return PLATING
-    if ship == 1: return LONG_ARC
-    if ship == 2: return RAM
-    LURE
+    match ship
+        0: PLATING
+        1: LONG_ARC
+        2: RAM
+        _: LURE
 
 /// The left edge of the art of `ship` in the atlas.
 fn ship_art_x(ship int) int
@@ -50,6 +50,7 @@ fn ship_art_x(ship int) int
 /// Which way a ship faces that flies at `speed` across the picture: 1 as it is
 /// painted, to the left, and -1 to the right. A slow one stays as it was.
 fn facing(speed f32, before f32) f32
-    if abs(speed) < TURNING_SPEED: return before
-    if speed > 0.0: return -1.0
-    1.0
+    match speed
+        _ if abs(speed) < TURNING_SPEED: before
+        _ if speed > 0.0: -1.0
+        _: 1.0

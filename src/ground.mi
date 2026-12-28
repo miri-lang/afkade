@@ -35,9 +35,10 @@ fn seen_train(x f32, y f32, front f32, track f32) f32
 
 /// How much light a face takes. The roof has all of it.
 fn face_light(side int) f32
-    if side == WALL_X: return WALL_X_LIGHT
-    if side == WALL_Y: return WALL_Y_LIGHT
-    1.0
+    match side
+        _ if side == WALL_X: WALL_X_LIGHT
+        _ if side == WALL_Y: WALL_Y_LIGHT
+        _: 1.0
 
 /// The floor at `x`, `y`. It is made of square sections, some of them mirrored, and in the
 /// yard the rails lie on it. `copy` is the copy of the sheet it is taken from.

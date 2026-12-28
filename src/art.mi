@@ -84,10 +84,11 @@ fn clamped(place int, count int) int
 
 /// How many times smaller than the full size the copy `level` of a sheet is.
 fn level_divisor(level int) int
-    if level == 0: return 1
-    if level == 1: return 2
-    if level == 2: return 4
-    8
+    match level
+        0: 1
+        1: 2
+        2: 4
+        _: 8
 
 /// Where the texel at `x`, `y` of the copy `level` of a sheet is in the buffer. Outside the
 /// copy it is the nearest one.
@@ -129,10 +130,11 @@ fn platform_texel(sheet int, x int, y int, level int) int
 /// The copy whose texels are closest to a pixel, when a pixel covers `texels` of
 /// a sheet.
 fn level_for(texels f32) int
-    if texels < 1.6: return 0
-    if texels < 3.2: return 1
-    if texels < 6.4: return 2
-    3
+    match texels
+        _ if texels < 1.6: 0
+        _ if texels < 3.2: 1
+        _ if texels < 6.4: 2
+        _: 3
 
 /// Where a place on the full size of a sheet is in its copy `level`, from the middle of one
 /// texel to the middle of the next.
@@ -158,10 +160,11 @@ fn corner_share(corner int, x f32, y f32) f32
 
 /// What one step of a channel adds to a texel: red, green, blue, alpha.
 fn channel_step(which int) u32
-    if which == 0: return 1
-    if which == 1: return 256
-    if which == 2: return 65536
-    16777216
+    match which
+        0: 1
+        1: 256
+        2: 65536
+        _: 16777216
 
 /// One channel of a texel in 0..1.
 fn channel(texel u32, which int) f32
