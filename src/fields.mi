@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) Viacheslav Shynkarenko
 
-// What the device's buffers hold. A drone and the board are types of their own. The run is a row
-// of numbers, and so is what many threads write to at once, like the tally or the arcs: a name
-// here says which place is which. How many places each of these takes is in `lumbolt`, beside
-// the buffers.
+// What the device's buffers hold. A drone, a point of the map in the picture and the board are
+// types of their own. The run is a row of numbers, and so is what many threads write to at once,
+// like the tally or the arcs: a name here says which place is which. How many places each of
+// these takes is in `lumbolt`, beside the buffers.
 //
 // TODO: make the run a type too when a buffer holds one of more than 32 numbers.
 
+use system.gpu.vector
 use system.math
 use local.arena
 
@@ -190,6 +191,12 @@ struct Drone
 
 const GONE = -1.0
 const JUST_LIT = 0.0001
+
+/// The point of the map that a pixel shows: its colour in the light that falls on it, and how
+/// high above the floor it is, or `BEYOND`.
+struct Ground
+    colour Vec3<f32>
+    height f32
 
 /// What the page may know of the run, which it finds by these names. `first`, `second` and
 /// `third` are the upgrades on the three cards, and `card` is the one under the pointer.

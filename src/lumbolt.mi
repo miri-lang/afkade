@@ -30,6 +30,7 @@
 
 use system.collections.array
 use system.gpu.atomic
+use system.gpu.vector
 use system.math
 use local.arena
 use local.art
@@ -118,16 +119,15 @@ gpu var next = Array<i32, DRONES>()
 gpu var landed = Array<Atomic<i32>, CELLS>()
 
 // The map, for each cell: the length of the way to the player, the stacks that may
-// hide a part of the cell, 1 where a stack throws its shadow, and the light of the
-// lamps, in red, green and blue.
+// hide a part of the cell, 1 where a stack throws its shadow, and the light that
+// falls on it.
 gpu var way = Array<Atomic<i32>, CELLS>()
 gpu var hiding = Array<i32, CELLS>()
 gpu var shadow = Array<i32, CELLS>()
-gpu var lamps = Array<f32, CELLS * 3>()
+gpu var lamps = Array<Vec3<f32>, CELLS>()
 
-// The picture without anything that moves on its own: red, green, blue, and how high
-// the point is that the pixel shows, or `BEYOND`.
-gpu var ground = Array<f32, PIXELS * CHANNELS>()
+// The picture without anything that moves on its own.
+gpu var ground = Array<Ground, PIXELS>()
 
 // From the page: the sheets with all the art, one number for each texel.
 gpu var art = Array<u32, ART_TEXELS>()
@@ -260,8 +260,7 @@ gpu frame
         if tier > chain_tier(run_a[CHAIN]) and not calm
             if tier >= SLOW_FROM_TIER: slow = SLOW_SECONDS
             shake = tier as f32 * SHAKE_PER_TIER
-        let time_rate f32 = SLOW_MOTION if slow > 0.0 else 1.0
-        let step = real_step * time_rate
+        let step = real_step * (SLOW_MOTION if slow > 0.0 else 1.0)
 
         if chain > 0.0 and burning == 0.0
             let finale = run_b[PHASE] == FINALE
@@ -713,21 +712,15 @@ gpu frame
             for stack in FIRST_STACK[map]..FIRST_STACK[map + 1]
                 if in_shadow(stack, x, y): shaded = true
                 if may_hide(stack, x, y): stacks = stacks * STACK_DIGIT + stack - FIRST_STACK[map] + 1
-            var red f32 = NIGHT_RED[map]
-            var green f32 = NIGHT_GREEN[map]
-            var blue f32 = NIGHT_BLUE[map]
+            var light = night_light(map)
             for lamp in FIRST_LAMP[map]..FIRST_LAMP[map + 1]
                 let lamp_x = (LAMP_COLUMN[lamp] as f32 + 0.5) * CELL_SIZE
                 let lamp_y = (LAMP_ROW[lamp] as f32 + 0.5) * CELL_SIZE
-                let light = falloff(apart(x, y, lamp_x, lamp_y), LAMP_REACH) * LAMP_POWER
-                let colour = LAMP_COLOUR[lamp]
-                add_light(red, green, blue, light, lamp_red(colour), lamp_green(colour), lamp_blue(colour))
+                light += lamp_light(LAMP_COLOUR[lamp]) * falloff(apart(x, y, lamp_x, lamp_y), LAMP_REACH) * LAMP_POWER
             atomic_exchange(way, cell, (NO_WAY if is_taken(map, x, y) else 0) as i32)
             shadow[cell] = (1 if shaded else 0) as i32
             hiding[cell] = stacks as i32
-            lamps[cell * 3] = red
-            lamps[cell * 3 + 1] = green
-            lamps[cell * 3 + 2] = blue
+            lamps[cell] = light
 
     // The grid and the layers of the picture start empty.
     forall i in 0..1
@@ -1040,7 +1033,6 @@ gpu frame
 
     // The map: at each pixel the floor, a stack or the train, in its light.
     forall pixel in 0..PIXELS
-        let base = pixel * CHANNELS
         let map = run_b[MAP] as int
         let zoom = run_b[ZOOM]
         let right = in_arena(pixel_x(pixel), run_b[CAMERA_X], zoom, SCREEN_WIDTH)
@@ -1075,74 +1067,59 @@ gpu frame
         let from_edge = min(min(x, y), min(ARENA_WIDTH - x, ARENA_HEIGHT - y))
 
         if on_floor and from_edge < 0.0
-            ground[base + 3] = BEYOND
+            ground[pixel].height = BEYOND
         else
-            var art_x = 0.0
-            var art_y = 0.0
             var light = face_light(side)
             let wet = map == UNDERCITY and on_floor and shows_water(x, y)
             let copy = level_for(TEXELS_PER_UNIT / zoom)
+            var place = if on_floor
+                floor_art(map, x, y, copy)
+            else if owner == STACKS
+                train_art(map, side, x, y, high, front, track)
+            else
+                stack_art(map, owner, side, x, y, high)
             if on_floor
-                floor_art(map, x, y, copy, art_x, art_y)
-                if map == UNDERCITY: canal_art(x, y, wet, run_b[TIME], art_x, art_y, light)
+                if map == UNDERCITY and on_shore(x, y)
+                    place = canal_art(x, y, wet, run_b[TIME])
+                    light = canal_light(x, y, wet)
                 if shadow[cell_at(x, y)] == 1: light *= SHADE
                 if map == YARD and from_edge < EDGE_STRIPE: light *= edge_stripe(x, y)
-            else if owner == STACKS
-                train_art(map, side, x, y, high, front, track, art_x, art_y)
-            else
-                stack_art(map, owner, side, x, y, high, art_x, art_y)
 
-            // The four texels around it, in the copy of the sheet that fits the zoom, and the
-            // light of the four cells around the point, just outside a wall.
-            let texel_x = in_copy(art_x, copy)
-            let texel_y = in_copy(art_y, copy)
+            // The light of the four cells around the point, just outside a wall.
             let lit_x = x / CELL_SIZE - (0.0 if side == WALL_X else 0.5)
             let lit_y = y / CELL_SIZE - (0.0 if side == WALL_Y else 0.5)
-            var red = 0.0
-            var green = 0.0
-            var blue = 0.0
-            var lamp_r = 0.0
-            var lamp_g = 0.0
-            var lamp_b = 0.0
+            var shining = Vec3(0.0, 0.0, 0.0)
             var fire = 0.0
             var burnt = 0.0
             for corner in 0..4
-                let texel = art[texel_at(map, corner_x(corner, texel_x), corner_y(corner, texel_y), copy)]
-                let share = corner_share(corner, texel_x, texel_y)
-                add_light(red, green, blue, share, channel(texel, 0), channel(texel, 1), channel(texel, 2))
                 let cell_column = clamped(corner_x(corner, lit_x), CELLS_ACROSS)
                 let cell = clamped(corner_y(corner, lit_y), CELLS_DOWN) * CELLS_ACROSS + cell_column
                 let near = corner_share(corner, lit_x, lit_y)
-                add_light(lamp_r, lamp_g, lamp_b, near, lamps[cell * 3], lamps[cell * 3 + 1], lamps[cell * 3 + 2])
+                shining += lamps[cell] * near
                 fire += glow[cell] * near
                 burnt += scorch[cell] as f32 / CHAR_PARTS * near
 
+            var colour = colour_at(art, map, place, copy)
             // Charged water shines along its waves. A dry floor chars, its dark parts first.
             var shine = 0.0
-            if wet: shine = burnt * (0.05 + (red + green + blue) * 0.6)
+            if wet: shine = burnt * (0.05 + brightness(colour) * 1.8)
             if on_floor and not wet
-                let ash = clamp(burnt * 1.6 - (red + green + blue) * 0.25, 0.0, 1.0)
-                dim(red, green, blue, 1.0 - ash * CHAR_SHADE)
+                let ash = clamp(burnt * 1.6 - brightness(colour) * 0.75, 0.0, 1.0)
+                colour *= 1.0 - ash * CHAR_SHADE
             // Sand that burned a moment ago glows in its cracks.
             var molten = 0.0
             if on_floor and map == DUNES and burnt > 0.5: molten = molten_glow(burnt, from_crack(x, y))
             let heat = glow_level(fire)
-            red *= lamp_r * light + heat * FIRE_RED
-            green *= lamp_g * light + heat * FIRE_GREEN
-            blue *= lamp_b * light + heat * FIRE_BLUE
-            add_light(red, green, blue, heat, 0.10, 0.03, 0.01)
-            add_light(red, green, blue, molten, 1.0, 0.36, 0.07)
-            add_light(red, green, blue, shine, 0.4, 0.95, 1.1)
-            ground[base] = red
-            ground[base + 1] = green
-            ground[base + 2] = blue
-            ground[base + 3] = high
+            colour *= shining * light + Vec3(FIRE_RED, FIRE_GREEN, FIRE_BLUE) * heat
+            colour += Vec3(0.10, 0.03, 0.01) * heat
+            colour += Vec3(1.0, 0.36, 0.07) * molten
+            colour += Vec3(0.4, 0.95, 1.1) * shine
+            ground[pixel] = Ground(colour: colour, height: high)
 
     // Beyond the edge of the map: the side of the ground it is on, which is lost in the haze
     // further down, or the land far below, which moves less than the map.
     forall pixel in 0..PIXELS
-        let base = pixel * CHANNELS
-        if ground[base + 3] == BEYOND
+        if ground[pixel].height == BEYOND
             let map = run_b[MAP] as int
             let zoom = run_b[ZOOM]
             let right = in_arena(pixel_x(pixel), run_b[CAMERA_X], zoom, SCREEN_WIDTH)
@@ -1166,9 +1143,7 @@ gpu frame
                 light = face_light(WALL_X if on_wall_x else WALL_Y) * PLATFORM_LIGHT
             let texel_x = in_copy(art_x, copy)
             let texel_y = in_copy(art_y, copy)
-            var red = 0.0
-            var green = 0.0
-            var blue = 0.0
+            var colour = Vec3(0.0, 0.0, 0.0)
             for corner in 0..4
                 let column = corner_x(corner, texel_x)
                 let row = corner_y(corner, texel_y)
@@ -1177,13 +1152,10 @@ gpu frame
                 else
                     land_texel(map, column, row)
                 let share = corner_share(corner, texel_x, texel_y) * light
-                let texel = art[place]
-                add_light(red, green, blue, share, channel(texel, 0), channel(texel, 1), channel(texel, 2))
+                colour += texel_colour(art[place]) * share
             let haze = sunk / PLATFORM_DEPTH
-            tint(red, green, blue, haze * haze, HAZE_RED, HAZE_GREEN, HAZE_BLUE)
-            ground[base] = red
-            ground[base + 1] = green
-            ground[base + 2] = blue
+            colour = mix(colour, Vec3(HAZE_RED, HAZE_GREEN, HAZE_BLUE), haze * haze)
+            ground[pixel].colour = colour
 
     // The drones in the picture. Each is cut into tiles, and then every tile is drawn: a lit
     // drone as light, wider than its body, where nothing stands in front of it. Of the others
@@ -1226,7 +1198,7 @@ gpu frame
                     if drone.burn > 0.0
                         let below = in_arena(pixel_y(pixel), run_b[CAMERA_Y], zoom, SCREEN_HEIGHT)
                         let light = falloff(from_middle, size * 0.5 + 0.5) * flame(drone.burn)
-                        if is_clear(ground[pixel * CHANNELS + 3], below, depth)
+                        if is_clear(ground[pixel].height, below, depth)
                             atomic_add(embers, pixel, (light * LIGHT_PARTS) as i32)
                     else if kind == MITE or size < SPECK
                         // A Mite is a ball, so its art is not asked.
@@ -1348,7 +1320,7 @@ gpu frame
                         in_puff
                     else
                         in_shard(dx, dy, size, slim, turn)
-                    if covered and is_clear(ground[pixel * CHANNELS + 3], below, depth)
+                    if covered and is_clear(ground[pixel].height, below, depth)
                         atomic_max(bodies, pixel, body)
                         atomic_add(embers, pixel, (light * LIGHT_PARTS) as i32)
 
@@ -1406,31 +1378,29 @@ gpu frame
         let is_spark = part > TWIGS
         let light = spark_light(age) * SPARKS_POWER if is_spark else bolt_light(age) * BOLT_POWER
         if arcs[arc + STRUCK_AT] > 0 and light > 0.01
-            var start_x = arcs[arc + TAIL_X] as f32 / LENGTH_PARTS
-            var start_y = arcs[arc + TAIL_Y] as f32 / LENGTH_PARTS
-            var along_x = arcs[arc + HEAD_X] as f32 / LENGTH_PARTS - start_x
-            var along_y = arcs[arc + HEAD_Y] as f32 / LENGTH_PARTS - start_y
+            let tail_x = arcs[arc + TAIL_X] as f32 / LENGTH_PARTS
+            let tail_y = arcs[arc + TAIL_Y] as f32 / LENGTH_PARTS
+            let along_x = arcs[arc + HEAD_X] as f32 / LENGTH_PARTS - tail_x
+            let along_y = arcs[arc + HEAD_Y] as f32 / LENGTH_PARTS - tail_y
+            var bolt = Bolt(x: tail_x, y: tail_y, along_x: along_x, along_y: along_y)
             var width f32 = BOLT_WIDTH
             if part > 0
-                to_twig(start_x, start_y, along_x, along_y, who - part, part, crackle)
+                bolt = twig_of(bolt, who - part, part, crackle)
                 width = TWIG_WIDTH
             if is_spark
                 // A spark starts where a twig would, and is only a point.
                 let angle = any_angle(who, 5)
                 let flown = spark_flight(age) * SPARKS_REACH * mix(0.2, 1.0, chance(who, 6))
-                start_x += cos(angle) * flown
-                start_y += sin(angle) * flown * TILT
-                along_x = 0.0
-                along_y = 0.0
+                bolt = Bolt(x: bolt.x + cos(angle) * flown, y: bolt.y + sin(angle) * flown * TILT, along_x: 0.0, along_y: 0.0)
                 width = SPARK_WIDTH
-            let length = apart(0.0, 0.0, along_x, along_y)
+            let length = apart(0.0, 0.0, bolt.along_x, bolt.along_y)
             let steps = min((length * zoom) as int + 1, SCREEN_WIDTH)
             for step in steps * (piece % PIECES) / PIECES..steps * (piece % PIECES + 1) / PIECES
                 let share = (step as f32 + 0.5) / steps as f32
                 let bend = bolt_bend(who, share, crackle)
-                let depth = start_y + along_y * share
-                let bolt_x = start_x + along_x * share - along_y * bend
-                let bolt_y = depth + along_x * bend - DRONE_HOVER * LIFT
+                let depth = bolt.y + bolt.along_y * share
+                let bolt_x = bolt.x + bolt.along_x * share - bolt.along_y * bend
+                let bolt_y = depth + bolt.along_x * bend - DRONE_HOVER * LIFT
                 let point_x = on_screen(bolt_x, run_b[CAMERA_X], zoom, SCREEN_WIDTH)
                 let point_y = on_screen(bolt_y, run_b[CAMERA_Y], zoom, SCREEN_HEIGHT)
                 // A bolt is thickest at the edge of the chain, a twig where it leaves.
@@ -1443,7 +1413,7 @@ gpu frame
                         let pixel = row * SCREEN_WIDTH + column
                         let below = in_arena(pixel_y(pixel), run_b[CAMERA_Y], zoom, SCREEN_HEIGHT)
                         let off = apart(pixel_x(pixel), pixel_y(pixel), point_x, point_y)
-                        if is_clear(ground[pixel * CHANNELS + 3], below, depth)
+                        if is_clear(ground[pixel].height, below, depth)
                             atomic_add(embers, pixel, (light * falloff(off, thickness + 0.5) * LIGHT_PARTS) as i32)
 
     // The light of the fire and the bolts spreads softly over the picture: gathered into
@@ -1479,10 +1449,8 @@ gpu frame
         let zoom = run_b[ZOOM]
         let right = in_arena(pixel_x(pixel), run_b[CAMERA_X], zoom, SCREEN_WIDTH)
         let below = in_arena(pixel_y(pixel), run_b[CAMERA_Y], zoom, SCREEN_HEIGHT)
-        let high = ground[base + 3]
-        var red = ground[base]
-        var green = ground[base + 1]
-        var blue = ground[base + 2]
+        let high = ground[pixel].height
+        var colour = ground[pixel].colour
         var drone_depth = 0.0
 
         if high == 0.0
@@ -1490,15 +1458,14 @@ gpu frame
             let train = run_b[TRAIN]
             let blinks = is_announced(train, TRAIN_EVERY, TRAIN_WARNING) and fract(train * 4.0) < 0.6
             if blinks and abs(floor_y(right, below) - run_b[TRACK]) < TRAIN_HALF_WIDTH
-                red = red * 1.8 + 0.12
-                green = green * 1.3 + 0.02
+                colour = colour * Vec3(1.8, 1.3, 1.0) + Vec3(0.12, 0.02, 0.0)
             let above = pixel - (DRONE_HOVER * LIFT * zoom) as int * SCREEN_WIDTH
-            if above >= 0 and bodies[max(above, 0)] > 0: dim(red, green, blue, 0.4)
+            if above >= 0 and bodies[max(above, 0)] > 0: colour *= 0.4
 
         // What is in front: a shard is a flat colour, a drone has art.
         let number = body_number(bodies[pixel] as int)
         if number >= DRONES
-            shard_colour(number - DRONES, map, red, green, blue)
+            colour = shard_colour(number - DRONES, map)
         else if bodies[pixel] > 0
             let drone = drone_b[number]
             let kind = kind_of(number, run_b[WAVE] as int)
@@ -1513,17 +1480,9 @@ gpu frame
                 if size * zoom < SPECK
                     u = GLINT_X
                     v = GLINT_Y
-                let texel_x = in_copy(u * DRONE_TEXELS as f32 + kind_art_x(kind) as f32, copy)
-                let texel_y = in_copy(v * DRONE_TEXELS as f32 + DRONE_ART_Y[map] as f32, copy)
-                var drone_red = 0.0
-                var drone_green = 0.0
-                var drone_blue = 0.0
-                var solid = 0.0
-                for corner in 0..4
-                    let texel = art[texel_at(map, corner_x(corner, texel_x), corner_y(corner, texel_y), copy)]
-                    add_texel(drone_red, drone_green, drone_blue, solid, texel, corner_share(corner, texel_x, texel_y))
-                dim(red, green, blue, 1.0 - solid)
-                add_light(red, green, blue, DRONE_LIGHT, drone_red, drone_green, drone_blue)
+                let art_x = u * DRONE_TEXELS as f32 + kind_art_x(kind) as f32
+                let art_y = v * DRONE_TEXELS as f32 + DRONE_ART_Y[map] as f32
+                colour = covered(colour, layer_at(art, map, Vec2(art_x, art_y), copy), DRONE_LIGHT)
 
                 // Those the spark would light are gold, and those that feed the charge pulse
                 // toward the player.
@@ -1531,17 +1490,12 @@ gpu frame
                 let distance = apart(drone.x, drone.y, run_b[PLAYER_X], run_b[PLAYER_Y])
                 let flying = run_b[PHASE] == FLYING
                 if flying and charge >= LEAST_CHARGE and distance < charge * SPARK_REACH
-                    let light = (red + green + blue) / 3.0
-                    red = light * 1.7 + 0.15
-                    green = light * 1.15 + 0.05
-                    blue = light * 0.25
+                    colour = Vec3(1.7, 1.15, 0.25) * brightness(colour) + Vec3(0.15, 0.05, 0.0)
                 if flying and charge < 1.0 and distance < CHARGE_RADIUS
                     let pulse = fract(distance / 45.0 + run_b[TIME] * 1.6)
-                    add_light(red, green, blue, pulse * pulse, 0.35, 0.5, 0.5)
+                    colour += Vec3(0.35, 0.5, 0.5) * pulse * pulse
                 // Through a cracked shell the fire shows.
-                if kind == BRUTE and drone.root_x > 0.0
-                    red += 0.45
-                    green += 0.18
+                if kind == BRUTE and drone.root_x > 0.0: colour += Vec3(0.45, 0.18, 0.0)
 
         // The fire and the bolts, and their soft light around them.
         let ember = embers[pixel] as f32 / LIGHT_PARTS
@@ -1552,12 +1506,12 @@ gpu frame
             let column = clamped(corner_x(corner, spot_x), BLOOM_ACROSS)
             let row = clamped(corner_y(corner, spot_y), BLOOM_DOWN)
             soft += bloom[row * BLOOM_ACROSS + column] * corner_share(corner, spot_x, spot_y) * BLOOM
-        add_light(red, green, blue, ember, 1.3, 0.85, 0.2 + ember * 0.4)
-        add_light(red, green, blue, soft, 1.2, 0.5 + soft * 0.35, 0.08 + soft * 0.2)
+        colour += Vec3(1.3, 0.85, 0.2 + ember * 0.4) * ember
+        colour += Vec3(1.2, 0.5 + soft * 0.35, 0.08 + soft * 0.2) * soft
 
-        paint[base] = red
-        paint[base + 1] = green
-        paint[base + 2] = blue
+        paint[base] = colour.x
+        paint[base + 1] = colour.y
+        paint[base + 2] = colour.z
         paint[base + 3] = drone_depth
 
     // The player, the Grounder, and every sign: the reach of things, the warnings, the plates
@@ -1569,7 +1523,7 @@ gpu frame
         let edge = 1.0 / zoom
         let right = in_arena(pixel_x(pixel), run_b[CAMERA_X], zoom, SCREEN_WIDTH)
         let below = in_arena(pixel_y(pixel), run_b[CAMERA_Y], zoom, SCREEN_HEIGHT)
-        let high = ground[base + 3]
+        let high = ground[pixel].height
         let on_floor = flag(high == 0.0)
         // The point of the map this pixel shows, and the one at the height the player flies at.
         let floor_at_x = floor_x(right, below)
@@ -1583,9 +1537,7 @@ gpu frame
         let from_ship = apart(air_x, air_y, player_x, player_y)
         let still = is_set(run_b[STILL])
         let wrecked = phase == OVER and run_b[PLATES] <= 0.0
-        var red = paint[base]
-        var green = paint[base + 1]
-        var blue = paint[base + 2]
+        var colour = Vec3(paint[base], paint[base + 1], paint[base + 2])
 
         // The shock ring of a discharge. It grows, or only fades for a player who asked for
         // less motion.
@@ -1593,14 +1545,14 @@ gpu frame
         if shock < 1.0 and phase != WAITING
             let grown = 1.0 if still else sqrt(shock)
             let ring = band(from_ship, run_b[REACHED] * grown, 2.0, 14.0) * (1.0 - shock)
-            add_light(red, green, blue, ring, 1.3, 0.8, 0.45)
+            colour += Vec3(1.3, 0.8, 0.45) * ring
 
         // The ship goes up in a ball of fire.
         let burst = run_b[CLOCK] / FIREBALL_SECONDS
         if wrecked and burst < 1.0
             let grown = mix(0.35, 1.0, sqrt(burst)) * FIREBALL
             let fire = falloff(from_ship, grown) * (1.0 - burst) * (0.6 if still else 2.4)
-            add_light(red, green, blue, fire, 1.4, 0.8, 0.35)
+            colour += Vec3(1.4, 0.8, 0.35) * fire
 
         // The streak that shows where the Darters will fly.
         if phase == FLYING and is_announced(run_b[DART], DART_EVERY, DART_WARNING)
@@ -1610,7 +1562,7 @@ gpu frame
             let aim_y = run_b[DART_Y]
             let off = from_line(x, y, aim_x - ahead_x, aim_y - ahead_y, aim_x + ahead_x, aim_y + ahead_y)
             let streak = band(off, 0.0, DART_SPACING * DART_ABREAST as f32 * 0.5, edge) * 0.35
-            tint(red, green, blue, streak, 1.0, 0.25, 0.6)
+            colour = mix(colour, Vec3(1.0, 0.25, 0.6), streak)
 
         // The Grounder's ring, and on it an arc for the shots it can still take.
         if run_b[GROUNDER] > 0.0
@@ -1620,7 +1572,7 @@ gpu frame
             let width = 3.0 if turn < run_b[GROUNDER] / grounder_life(wave) else 1.0
             let ring = band(off, grounder_ring(wave), width, edge)
             let field = 0.12 if off < grounder_ring(wave) else 0.0
-            tint(red, green, blue, max(ring, field) * on_floor, 0.75, 0.45, 1.0)
+            colour = mix(colour, Vec3(0.75, 0.45, 1.0), max(ring, field) * on_floor)
 
         // The two sprites, the Grounder and the player, unless something stands in front.
         for sprite in 0..2
@@ -1650,24 +1602,13 @@ gpu frame
             let clear = paint[base + 3] < depth and (is_player or not hidden)
             if present and clear and u > 0.0 and u < 1.0 and v > 0.0 and v < 1.0
                 let copy = level_for(texels as f32 / (size * zoom))
-                let texel_x = in_copy(u * texels as f32 + art_x as f32, copy)
-                let texel_y = in_copy(v * texels as f32 + art_y as f32, copy)
-                let shown = 0.55 if hidden else 1.0
-                var sprite_red = 0.0
-                var sprite_green = 0.0
-                var sprite_blue = 0.0
-                var solid = 0.0
-                for corner in 0..4
-                    let texel = art[texel_at(SHIP_SHEET, corner_x(corner, texel_x), corner_y(corner, texel_y), copy)]
-                    let share = corner_share(corner, texel_x, texel_y) * shown
-                    add_texel(sprite_red, sprite_green, sprite_blue, solid, texel, share)
+                let place = Vec2(u * texels as f32 + art_x as f32, v * texels as f32 + art_y as f32)
+                let layer = layer_at(art, SHIP_SHEET, place, copy) * (0.55 if hidden else 1.0)
                 // A destroyed ship is burned black. A hit turns it red for a moment.
                 let burned_out = is_player and wrecked
-                let lit f32 = 0.3 if burned_out else SPRITE_LIGHT
-                dim(red, green, blue, 1.0 - solid)
-                add_light(red, green, blue, lit, sprite_red, sprite_green, sprite_blue)
+                colour = covered(colour, layer, 0.3 if burned_out else SPRITE_LIGHT)
                 if is_player and not burned_out
-                    add_light(red, green, blue, run_b[HURT] * 0.8 * solid, 1.0, 0.15, 0.1)
+                    colour += Vec3(1.0, 0.15, 0.1) * run_b[HURT] * 0.8 * layer.w
 
         // The hot beam, and before it burns the thin ray and the closing ring that show where
         // it will start.
@@ -1680,13 +1621,13 @@ gpu frame
                 let sky_across = spot_across - BEAM_SIDE
                 let sky_down = spot_down - BEAM_HEIGHT
                 let ray = beam_light(from_line(right, below, spot_across, spot_down, sky_across, sky_down), burns)
-                add_light(red, green, blue, ray, 1.3, 0.95, 0.6)
+                colour += Vec3(1.3, 0.95, 0.6) * ray
             let pool = falloff(from_spot, max(run_b[HOT], 1.0) * 1.3) * 1.5
-            add_light(red, green, blue, pool, 1.4, 0.8, 0.3)
+            colour += Vec3(1.4, 0.8, 0.3) * pool
             if not burns
                 let begun = clamp((run_b[SWEEP] - SWEEP_EVERY) / SWEEP_WARNING + 1.0, 0.0, 1.0)
                 let ring = band(from_spot, SWEEP_REACH * mix(2.5, 1.0, begun), 2.0, edge)
-                add_light(red, green, blue, ring * on_floor * 0.9, 1.0, 0.6, 0.15)
+                colour += Vec3(1.0, 0.6, 0.15) * ring * on_floor * 0.9
 
         // Around the ship.
         if phase != WAITING and not wrecked
@@ -1727,9 +1668,9 @@ gpu frame
                 let off = from_line(air_x, air_y, player_x, player_y, run_b[BEAM_X], run_b[BEAM_Y])
                 shine = max(shine, band(off, 0.0, 4.0, edge) * flash)
             shine = max(shine, ram)
-            red = mix(red, 1.0, max(plate, shine))
-            green = mix(green, 1.0 - danger * plate, max(plate, shine * 0.8))
-            blue = mix(blue, 1.0 - danger * plate, max(plate, ram))
+            let pale = 1.0 - danger * plate
+            let share = Vec3(max(plate, shine), max(plate, shine * 0.8), max(plate, ram))
+            colour = mix(colour, Vec3(1.0, pale, pale), share)
 
             // The charge is a gold arc that closes around the ship from below, and beats once
             // it is full.
@@ -1737,46 +1678,43 @@ gpu frame
                 let filled = 1.0 - turn_at(air_x - player_x + air_y - player_y, air_x - player_x + player_y - air_y)
                 let beat = 1.0 if charge < 1.0 else 0.6 + 0.4 * cos(run_b[TIME] * 12.0)
                 let gauge = band(from_ship, PLAYER_SIZE * 0.78, 2.2, edge) * (beat if filled < charge else 0.12)
-                tint(red, green, blue, gauge, 1.0, 0.72, 0.2)
+                colour = mix(colour, Vec3(1.0, 0.72, 0.2), gauge)
 
             // A lost plate throws the swarm back behind a red ring.
             let thrown = SAFE_SECONDS - run_b[SAFE]
             if run_b[HURT] > SCRATCH and thrown < SHOCK_SECONDS
                 let wall = band(distance, thrown * SHOCK_SPEED, 3.0, 16.0) * (1.0 - thrown / SHOCK_SECONDS)
-                add_light(red, green, blue, wall, 1.4, 0.2, 0.15)
+                colour += Vec3(1.4, 0.2, 0.15) * wall
 
         // Press now: a mouse over the ship with its button blinking, or a hand that taps.
         if run_b[PROMPT] != 0.0
             let hint_x = (right - across(player_x, player_y)) * zoom / PIXELS_PER_POINT
             let from_player = below - down(player_x, player_y) + PLAYER_HOVER * LIFT
             let hint_y = from_player * zoom / PIXELS_PER_POINT + HINT_ABOVE
-            var body = 0.0
-            var line = 0.0
-            var button = false
-            if run_b[PROMPT] == WITH_FINGER
-                finger_hint(hint_x, hint_y, body, line, button)
+            let hint = if run_b[PROMPT] == WITH_FINGER
+                finger_hint(hint_x, hint_y)
             else
-                mouse_hint(hint_x, hint_y, body, line, button)
+                mouse_hint(hint_x, hint_y)
             let blink = 1.0 if fract(run_b[TIME] * 2.0) < 0.5 else 0.15
-            let lit = max(line, blink if button else 0.0)
-            let on_line = line >= blink
-            if body < 0.0: dim(red, green, blue, 0.4)
-            tint(red, green, blue, lit, 1.0, 1.0 if on_line else 0.75, 1.0 if on_line else 0.25)
+            let lit = max(hint.line, blink if hint.button else 0.0)
+            let on_line = hint.line >= blink
+            if hint.body < 0.0: colour *= 0.4
+            colour = mix(colour, Vec3(1.0, 1.0 if on_line else 0.75, 1.0 if on_line else 0.25), lit)
 
         if run_b[MAP] as int == UNDERCITY and not still
             let drops = rain((pixel % SCREEN_WIDTH) as f32, (pixel / SCREEN_WIDTH) as f32, run_b[TIME])
-            add_light(red, green, blue, drops, 0.7, 0.9, 1.0)
+            colour += Vec3(0.7, 0.9, 1.0) * drops
 
         // The rim of the picture: red after a hit, and gold beats when the finale is near.
         let u = (pixel % SCREEN_WIDTH) as f32 / SCREEN_WIDTH as f32
         let v = (pixel / SCREEN_WIDTH) as f32 / SCREEN_HEIGHT as f32
         let at_rim = rim(u, v)
-        tint(red, green, blue, at_rim * run_b[HURT] * 0.65, 0.9, 0.05, 0.05)
-        if phase == FLYING: add_light(red, green, blue, at_rim * countdown(run_b[CLOCK]), 1.0, 0.6, 0.15)
+        colour = mix(colour, Vec3(0.9, 0.05, 0.05), at_rim * run_b[HURT] * 0.65)
+        if phase == FLYING: colour += Vec3(1.0, 0.6, 0.15) * at_rim * countdown(run_b[CLOCK])
 
-        paint[base] = red
-        paint[base + 1] = green
-        paint[base + 2] = blue
+        paint[base] = colour.x
+        paint[base + 1] = colour.y
+        paint[base + 2] = colour.z
         paint[base + 3] = 1.0
 
     // The panels over the picture, where there are any: the meters of a flight, or the ships or
@@ -1794,19 +1732,17 @@ gpu frame
         if metered or offering or choosing or asking
             let levels = run_b[LEVELS] as int
             let crackle = 0 if is_set(run_b[STILL]) else run_b[TICK] as int / 4
-            var red = paint[base]
-            var green = paint[base + 1]
-            var blue = paint[base + 2]
+            var colour = Vec3(paint[base], paint[base + 1], paint[base + 2])
 
             // The choices stand over a darker picture. The ship a press would choose stands
             // in light.
             let ship = ship_under(x, y)
             let pointed_ship = run_b[POINTED] as int
-            if not metered: dim(red, green, blue, 0.3)
+            if not metered: colour *= 0.3
             if offering and ship != NO_SHIP
                 let from_middle = apart(x, y, shown_x(ship), SHIP_TOP + SHOWN_MIDDLE)
                 let lamp = falloff(from_middle, SHOWN_SIZE * 0.75) * (0.55 if ship == pointed_ship else 0.1)
-                add_light(red, green, blue, lamp, 1.0, 0.62, 0.25)
+                colour += Vec3(1.0, 0.62, 0.25) * lamp
 
             // The card this pixel is on, what it offers, and the card under the pointer.
             let card = card_under(x, y)
@@ -1848,18 +1784,12 @@ gpu frame
                         if panel - SHIP_ROW != pointed_ship: light = 0.6
                     let texel_x = u * PIECE_WIDTH[piece] as f32 - 0.5
                     let texel_y = v * PIECE_HEIGHT[piece] as f32 - 0.5
-                    var piece_red = 0.0
-                    var piece_green = 0.0
-                    var piece_blue = 0.0
-                    var solid = 0.0
+                    var layer = Vec4(0.0, 0.0, 0.0, 0.0)
                     for corner in 0..4
                         let place = piece_texel(piece, corner_x(corner, texel_x), corner_y(corner, texel_y))
-                        let texel = art[place + beside]
-                        let share = corner_share(corner, texel_x, texel_y)
-                        add_texel(piece_red, piece_green, piece_blue, solid, texel, share)
-                    red = min(red, 1.0) * (1.0 - solid) + piece_red * light + solid * glare
-                    green = min(green, 1.0) * (1.0 - solid) + piece_green * light
-                    blue = min(blue, 1.0) * (1.0 - solid) + piece_blue * light
+                        layer += texel_layer(art[place + beside]) * corner_share(corner, texel_x, texel_y)
+                    colour = covered(at_most_white(colour), layer, light)
+                    colour.x += layer.w * glare
 
             // The lightning in the tube is the charge.
             if metered
@@ -1870,12 +1800,12 @@ gpu frame
                 let filled = run_b[CHARGE]
                 if in_glass(u, v)
                     let light = tube_light(along_glass(u), v, filled, CHARGE_TUBE * 8, crackle)
-                    add_light(red, green, blue, light, 1.0, 0.68, 0.2)
+                    colour += Vec3(1.0, 0.68, 0.2) * light
                 if filled >= 1.0
                     let from_middle_y = y - panel_top(CHARGE_TUBE) - height * 0.5
                     let away = from_box(x - 640.0, from_middle_y, width * 0.38, height * 0.36, 5.0)
                     let beat = 0.6 + 0.4 * cos(run_b[TIME] * 12.0)
-                    if away > 0.0: add_light(red, green, blue, exp(away * -0.12) * beat * 0.7, 1.0, 0.68, 0.2)
+                    if away > 0.0: colour += Vec3(1.0, 0.68, 0.2) * exp(away * -0.12) * beat * 0.7
 
             // Lightning runs around the card under the pointer.
             if choosing and pointed_card != NO_CARD
@@ -1884,7 +1814,7 @@ gpu frame
                 let away = from_box(from_x, from_y, CARD_WIDTH * 0.5, CARD_HEIGHT * 0.5, 14.0)
                 if away > -10.0 and away < 60.0
                     let light = card_light(away, turn_at(from_x, from_y), crackle)
-                    add_light(red, green, blue, light, 1.0, 0.72, 0.25)
+                    colour += Vec3(1.0, 0.72, 0.25) * light
             // Pips on each card show the levels: those the player has, and blinking the one it
             // would add.
             if choosing and card != NO_CARD
@@ -1892,14 +1822,11 @@ gpu frame
                 let pip = pip_at(from_middle, y - CARD_TOP - PIP_DEPTH, PIP_SIZE)
                 let has = level(levels, upgrade)
                 let lit = pip < has or pip == has and fract(run_b[TIME] * 2.0) < 0.5
-                if pip != NO_PIP
-                    red = 1.0 if lit else 0.06
-                    green = 0.8 if lit else 0.07
-                    blue = 0.3 if lit else 0.12
+                if pip != NO_PIP: colour = Vec3(1.0, 0.8, 0.3) if lit else Vec3(0.06, 0.07, 0.12)
 
-            paint[base] = red
-            paint[base + 1] = green
-            paint[base + 2] = blue
+            paint[base] = colour.x
+            paint[base + 1] = colour.y
+            paint[base + 2] = colour.z
 
     // The upgrades the ship has, in flight and over the cards, where they help to choose.
     forall pixel in 0..LOADOUT_PIXELS
@@ -1916,28 +1843,24 @@ gpu frame
             let from_y = row as f32 + 0.5
             let half_height = BADGE_HEIGHT as f32 * 0.5
             let away = from_box(from_x, from_y - half_height, BADGE_WIDTH as f32 * 0.5, half_height, BADGE_CORNER)
-            var red = 0.03
-            var green = 0.03
-            var blue = 0.06
+            var colour = Vec3(0.03, 0.03, 0.06)
             if row < BADGE_WIDTH
-                red = 0.0
-                green = 0.0
-                blue = 0.0
-                var solid = 0.0
+                var picture = Vec4(0.0, 0.0, 0.0, 0.0)
                 // Each pixel is the mean of the texels it covers.
                 for texel in 0..16
                     let texel_x = column * TEXELS_PER_PIXEL + texel % TEXELS_PER_PIXEL
                     let texel_y = row * TEXELS_PER_PIXEL + texel / TEXELS_PER_PIXEL
                     let place = piece_texel(PICTURE, texel_x, texel_y) + picture_offset(upgrade)
-                    add_texel(red, green, blue, solid, art[place], 1.0 / 16.0)
+                    picture += texel_layer(art[place]) / 16.0
+                colour = Vec3(picture.x, picture.y, picture.z)
             let pip = pip_at(from_x, from_y - BADGE_PIP_DEPTH, BADGE_PIP)
             if pip != NO_PIP
                 let lit = pip < level(levels, upgrade)
-                red = 1.0 if lit else 0.2
-                green = 0.8 if lit else 0.2
-                blue = 0.3 if lit else 0.28
-            tint(red, green, blue, band(away, -BADGE_RIM * 0.5, BADGE_RIM * 0.5, 1.0), 0.8, 0.55, 0.2)
+                colour = Vec3(1.0, 0.8, 0.3) if lit else Vec3(0.2, 0.2, 0.28)
+            colour = mix(colour, Vec3(0.8, 0.55, 0.2), band(away, -BADGE_RIM * 0.5, BADGE_RIM * 0.5, 1.0))
             let solid = clamp(0.5 - away, 0.0, 1.0)
-            paint[base] = mix(min(paint[base], 1.0), red, solid)
-            paint[base + 1] = mix(min(paint[base + 1], 1.0), green, solid)
-            paint[base + 2] = mix(min(paint[base + 2], 1.0), blue, solid)
+            let behind = at_most_white(Vec3(paint[base], paint[base + 1], paint[base + 2]))
+            colour = mix(behind, colour, solid)
+            paint[base] = colour.x
+            paint[base + 1] = colour.y
+            paint[base + 2] = colour.z

@@ -6,6 +6,7 @@ use local.arena
 use local.art
 use local.ground
 use local.maps
+use local.tuning
 use local.view
 
 @test
@@ -28,19 +29,15 @@ fn a_roof_is_brighter_than_both_walls()
 
 @test
 fn the_art_of_the_floor_lies_in_its_sections()
-    var art_x f32 = 0.0
-    var art_y f32 = 0.0
     for spot in 0..200
-        floor_art(DUNES, spot as f32 * 25.3, spot as f32 * 14.1, 0, art_x, art_y)
-        assert(art_x > 0.0 and art_x < SECTION_TEXELS as f32 * 2.0)
-        assert(art_y > 0.0 and art_y < BOX_ART_Y[DUNES] as f32)
+        let place = floor_art(DUNES, spot as f32 * 25.3, spot as f32 * 14.1, 0)
+        assert(place.x > 0.0 and place.x < SECTION_TEXELS as f32 * 2.0)
+        assert(place.y > 0.0 and place.y < BOX_ART_Y[DUNES] as f32)
 
 @test
 fn the_rails_have_art_of_their_own()
-    var art_x f32 = 0.0
-    var art_y f32 = 0.0
-    floor_art(YARD, 500.0, RAIL_Y[0] as f32, 0, art_x, art_y)
-    assert(art_y > RAIL_ART_Y as f32)
+    let place = floor_art(YARD, 500.0, RAIL_Y[0] as f32, 0)
+    assert(place.y > RAIL_ART_Y as f32)
 
 @test
 fn water_shows_in_the_middle_of_a_canal_and_the_wall_behind_it_at_its_edge()
@@ -49,21 +46,19 @@ fn water_shows_in_the_middle_of_a_canal_and_the_wall_behind_it_at_its_edge()
     assert(not shows_water(200.0, middle - CANAL_HALF + 1.0))
 
 @test
-fn away_from_a_canal_its_art_changes_nothing()
-    var art_x f32 = 1.0
-    var art_y f32 = 2.0
-    var light f32 = 3.0
-    canal_art(200.0, 200.0, false, 0.0, art_x, art_y, light)
-    assert_eq(art_x, 1.0)
-    assert_eq(art_y, 2.0)
-    assert_eq(light, 3.0)
+fn a_shore_ends_at_the_curb_of_its_canal()
+    let edge = CANAL_AT[0] + CANAL_HALF
+    assert(on_shore(200.0, edge + CURB - 1.0))
+    assert(not on_shore(200.0, edge + CURB + 1.0))
+
+@test
+fn the_curb_of_a_canal_is_brighter_than_the_wall_below_it()
+    let edge = CANAL_AT[0] - CANAL_HALF
+    assert(canal_light(200.0, edge - 1.0, false) > canal_light(200.0, edge + 1.0, false))
 
 @test
 fn every_face_of_a_stack_has_art_below_the_floor_sections()
-    var art_x f32 = 0.0
-    var art_y f32 = 0.0
     let x = STACK_COLUMN[0] as f32 * CELL_SIZE + 5.0
     let y = STACK_ROW[0] as f32 * CELL_SIZE + 5.0
     for side in 0..FACES
-        stack_art(YARD, 0, side, x, y, 20.0, art_x, art_y)
-        assert(art_y >= BOX_ART_Y[YARD] as f32)
+        assert(stack_art(YARD, 0, side, x, y, 20.0).y >= BOX_ART_Y[YARD] as f32)

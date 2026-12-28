@@ -11,6 +11,7 @@
 // The first sheet also has the ships, the Grounder and, below its smaller copies, the
 // pieces of the interface, which are always shown at one size: `panels` says where.
 
+use system.gpu.vector
 use system.math
 
 const SHEET_WIDTH = 2048
@@ -170,10 +171,42 @@ fn channel_step(which int) u32
 fn channel(texel u32, which int) f32
     (texel / channel_step(which) % 256) as f32 / 255.0
 
-/// Adds `share` of `texel` to a colour, and what it covers of what is behind it to `solid`.
-fn add_texel(red out f32, green out f32, blue out f32, solid out f32, texel u32, share f32)
-    let covered = channel(texel, 3) * share
-    red += channel(texel, 0) * covered
-    green += channel(texel, 1) * covered
-    blue += channel(texel, 2) * covered
-    solid += covered
+/// The red, green and blue of a texel, however much it covers.
+fn texel_colour(texel u32) Vec3<f32>
+    Vec3(channel(texel, 0), channel(texel, 1), channel(texel, 2))
+
+// A layer is what lies over a part of the picture: the red, green and blue it adds, and in `w`
+// how much it covers of what is behind it.
+
+/// A texel as a layer.
+fn texel_layer(texel u32) Vec4<f32>
+    let solid = channel(texel, 3)
+    Vec4(channel(texel, 0) * solid, channel(texel, 1) * solid, channel(texel, 2) * solid, solid)
+
+/// The colour `behind` with `layer` over it, which stands in `light`.
+fn covered(behind Vec3<f32>, layer Vec4<f32>, light f32) Vec3<f32>
+    behind * (1.0 - layer.w) + Vec3(layer.x, layer.y, layer.z) * light
+
+// Both functions below mix the four texels around `place`, which is in texels of the full size,
+// and take them from the copy `level` of the sheet.
+// TODO: give the size of the buffer its name when a parameter can be sized by a constant.
+
+/// The colour of the art at a place, however much it covers.
+fn colour_at(art Array<u32, 2048 * 13312>, sheet int, place Vec2<f32>, level int) Vec3<f32>
+    let x = in_copy(place.x, level)
+    let y = in_copy(place.y, level)
+    var colour Vec3<f32> = Vec3(0.0, 0.0, 0.0)
+    for corner in 0..4
+        let texel = art[texel_at(sheet, corner_x(corner, x), corner_y(corner, y), level)]
+        colour += texel_colour(texel) * corner_share(corner, x, y)
+    colour
+
+/// The art at a place as a layer.
+fn layer_at(art Array<u32, 2048 * 13312>, sheet int, place Vec2<f32>, level int) Vec4<f32>
+    let x = in_copy(place.x, level)
+    let y = in_copy(place.y, level)
+    var layer Vec4<f32> = Vec4(0.0, 0.0, 0.0, 0.0)
+    for corner in 0..4
+        let texel = art[texel_at(sheet, corner_x(corner, x), corner_y(corner, y), level)]
+        layer += texel_layer(texel) * corner_share(corner, x, y)
+    layer

@@ -22,20 +22,11 @@ fn the_rim_beats_harder_toward_the_end()
 
 @test
 fn the_left_button_of_the_mouse_blinks_and_the_right_one_does_not()
-    var body f32 = 0.0
-    var line f32 = 0.0
-    var button = false
-    mouse_hint(-6.0, -10.0, body, line, button)
-    assert(button)
-    mouse_hint(6.0, -10.0, body, line, button)
-    assert(not button)
+    assert(mouse_hint(-6.0, -10.0).button)
+    assert(not mouse_hint(6.0, -10.0).button)
 
 @test
 fn the_ring_of_a_tap_is_around_the_finger_and_not_on_it()
-    var body f32 = 0.0
-    var line f32 = 0.0
-    var button = false
-    finger_hint(-4.0, -29.0, body, line, button)
-    assert(button)
-    finger_hint(-4.0, -10.0, body, line, button)
-    assert(not button and body < 0.0)
+    assert(finger_hint(-4.0, -29.0).button)
+    let on_finger = finger_hint(-4.0, -10.0)
+    assert(not on_finger.button and on_finger.body < 0.0)

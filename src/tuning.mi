@@ -231,9 +231,9 @@ const LAMP_POWER = 1.6
 const SHADE = 0.3
 const WALL_X_LIGHT = 0.45
 const WALL_Y_LIGHT = 0.8
-const FIRE_RED = 3.2
-const FIRE_GREEN = 2.3
-const FIRE_BLUE = 0.8
+const FIRE_RED f32 = 3.2
+const FIRE_GREEN f32 = 2.3
+const FIRE_BLUE f32 = 0.8
 // The ground a map is on, and the land below it: how deep its side is and how
 // wide its art, how bright both are, the haze between, and how far the land moves with
 // the camera.
@@ -243,9 +243,9 @@ const PLATFORM_LIGHT = 1.3
 const CITY_LIGHT = 0.6
 const CITY_SCALE = 0.8
 const CITY_DRIFT = 0.35
-const HAZE_RED = 0.07
-const HAZE_GREEN = 0.05
-const HAZE_BLUE = 0.12
+const HAZE_RED f32 = 0.07
+const HAZE_GREEN f32 = 0.05
+const HAZE_BLUE f32 = 0.12
 const EDGE_STRIPE = 13.0
 const DRONE_LIGHT = 1.0
 const SPRITE_LIGHT = 1.2

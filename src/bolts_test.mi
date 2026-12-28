@@ -4,6 +4,7 @@
 use system.math
 use system.testing.{assert, assert_eq}
 use local.bolts
+use local.threats
 use local.tuning
 
 @test
@@ -56,11 +57,8 @@ fn a_flame_flares_up_and_burns_down()
 
 @test
 fn a_twig_is_shorter_than_its_bolt_and_starts_beside_it()
-    for bolt in 0..50
-        var start_x f32 = 0.0
-        var start_y f32 = 0.0
-        var along_x f32 = 100.0
-        var along_y f32 = 0.0
-        to_twig(start_x, start_y, along_x, along_y, bolt * 9, 1, 0)
-        assert(start_x > 0.0 and start_x < 100.0)
-        assert(along_x * along_x + along_y * along_y < 61.0 * 61.0)
+    let bolt = Bolt(x: 0.0, y: 0.0, along_x: 100.0, along_y: 0.0)
+    for who in 0..50
+        let twig = twig_of(bolt, who * 9, 1, 0)
+        assert(twig.x > 0.0 and twig.x < 100.0)
+        assert(apart(0.0, 0.0, twig.along_x, twig.along_y) < 61.0)

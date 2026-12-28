@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) Viacheslav Shynkarenko
 
+use system.gpu.vector
 use system.math
 use system.testing.{assert, assert_eq}
 use local.light
@@ -55,25 +56,21 @@ fn rain_only_adds_a_little_light()
         assert(drops >= 0.0 and drops <= RAIN_LIGHT)
 
 @test
-fn a_tint_goes_all_the_way_to_the_other_colour()
-    var red f32 = 0.2
-    var green f32 = 0.4
-    var blue f32 = 0.6
-    tint(red, green, blue, 1.0, 1.0, 0.5, 0.0)
-    assert_eq(red, 1.0)
-    assert_eq(green, 0.5)
-    assert_eq(blue, 0.0)
+fn on_the_screen_nothing_is_brighter_than_white()
+    let shown = at_most_white(Vec3(1.4, 0.5, 1.0))
+    assert_eq(shown.x, 1.0)
+    assert_eq(shown.y, 0.5)
+    assert_eq(shown.z, 1.0)
 
 @test
-fn light_adds_up_and_dimming_takes_a_share_of_it()
-    var red f32 = 0.5
-    var green f32 = 0.0
-    var blue f32 = 0.0
-    add_light(red, green, blue, 2.0, 0.25, 1.0, 0.0)
-    dim(red, green, blue, 0.5)
-    assert_eq(red, 0.5)
-    assert_eq(green, 1.0)
-    assert_eq(blue, 0.0)
+fn white_is_as_bright_as_each_of_its_parts()
+    assert_eq(brightness(Vec3(1.0, 1.0, 1.0)), 1.0)
+    assert_eq(brightness(Vec3(1.5, 0.0, 0.0)), 0.5)
+
+@test
+fn every_lamp_has_a_light_of_its_own()
+    for lamp in 1..4
+        assert(lamp_light(lamp).x != lamp_light(lamp - 1).x)
 
 @test
 fn a_turn_starts_and_ends_at_the_left()

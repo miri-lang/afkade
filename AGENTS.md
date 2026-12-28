@@ -94,8 +94,8 @@ kernel or a function, not as a framework layer.
   the index.
 - A kernel does one thing. What only one thread decides is a `forall i in 0..1` for each
   topic: it changes `run_b` in place and finds what the topics above it decided.
-- A function that has several results, such as the three parts of a colour, gives them
-  through `out` parameters.
+- A function with several results returns one value that holds them: a vector for a colour or
+  a place, a type of its own for the rest.
 - Device buffers hold 32-bit numbers, vectors of them, and types with up to 32 of them.
   `bool` and 64-bit elements do not run on the web.
 - Every source file, in any language, opens with the two lines the others carry:
