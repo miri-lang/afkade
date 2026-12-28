@@ -4,13 +4,13 @@
 
 [![CI](https://github.com/miri-lang/lumbolt/actions/workflows/ci.yml/badge.svg)](https://github.com/miri-lang/lumbolt/actions/workflows/ci.yml)
 
-[![The Undercity on the screen of the arcade machine: one spark has set off a chain of 5,864 drones](docs/screenshot.webp)](https://lumbolt.com)
+[![The Undercity on the screen of the arcade machine: one spark has set off a chain of 1,388 drones, and its lightning branches over the canal](docs/screenshot.webp)](https://lumbolt.com)
 
 [Miri](https://miri-lang.org) is a general-purpose compiled language with GPU
 programming built in.
 
 **Play it at [lumbolt.com](https://lumbolt.com).** Then build a small one yourself:
-[this tutorial](https://miri-lang.org/docs/game/) starts from nothing, and has prompts for
+[this tutorial](https://miri-lang.org/docs/game/) starts from nothing, and has a prompt for
 your coding agent if you would rather not write the code.
 
 Lumbolt is a browser game in the making. Thousands of drones chase you through
