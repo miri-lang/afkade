@@ -1,19 +1,19 @@
-# Afkade
+# Lumbolt
 
 **An arcade game that runs on your GPU, written in the Miri programming language.**
 
-[![CI](https://github.com/miri-lang/afkade/actions/workflows/ci.yml/badge.svg)](https://github.com/miri-lang/afkade/actions/workflows/ci.yml)
+[![CI](https://github.com/miri-lang/lumbolt/actions/workflows/ci.yml/badge.svg)](https://github.com/miri-lang/lumbolt/actions/workflows/ci.yml)
 
-[![The Undercity on the screen of the arcade machine: one spark has set off a chain of 5,864 drones](docs/screenshot.webp)](https://afkade.me)
+[![The Undercity on the screen of the arcade machine: one spark has set off a chain of 5,864 drones](docs/screenshot.webp)](https://lumbolt.com)
 
 [Miri](https://miri-lang.org) is a general-purpose compiled language with GPU
 programming built in.
 
-**Play it at [afkade.me](https://afkade.me).** Then build a small one yourself:
+**Play it at [lumbolt.com](https://lumbolt.com).** Then build a small one yourself:
 [this tutorial](https://miri-lang.org/docs/game/) starts from nothing, and has prompts for
 your coding agent if you would rather not write the code.
 
-Afkade is a browser game in the making. Thousands of drones chase you through
+Lumbolt is a browser game in the making. Thousands of drones chase you through
 the night, and where you fly decides how tightly they pack. Stay close to them to build up charge, then press: a spark
 jumps from drone to drone until it meets a gap.
 
@@ -42,7 +42,7 @@ played with a mouse, with the keyboard, or with two thumbs on a tablet.
 
 ## What the code looks like
 
-This is how [`src/afkade.mi`](src/afkade.mi) finds out which drones are near
+This is how [`src/lumbolt.mi`](src/lumbolt.mi) finds out which drones are near
 each other, on every frame:
 
 ```miri
@@ -87,16 +87,16 @@ need `git`, `make` and the build tools listed in the
 [compiler's README](https://github.com/miri-lang/miri).
 
 ```bash
-git clone https://github.com/miri-lang/afkade.git
+git clone https://github.com/miri-lang/lumbolt.git
 git clone https://github.com/miri-lang/miri.git
-git -C miri checkout "$(cat afkade/.miri-version)"
+git -C miri checkout "$(cat lumbolt/.miri-version)"
 make -C miri install        # links the compiler as ~/.local/bin/miri
 ```
 
 Then:
 
 ```bash
-cd afkade
+cd lumbolt
 make serve                  # http://localhost:8000
 ```
 
@@ -136,11 +136,11 @@ The code is free software under the [GNU AGPL, version 3](LICENSE). You may use 
 and share it. If you publish a changed version, also as a website, you publish its source
 code under the same licence.
 
-The art, the lettering, the logo and the name "Afkade" are not part of that. All rights to
-them are [reserved](LICENSES/LicenseRef-Afkade-Art.txt): play with them here, show the game in
+The art, the lettering, the logo and the name "Lumbolt" are not part of that. All rights to
+them are [reserved](LICENSES/LicenseRef-Lumbolt-Art.txt): play with them here, show the game in
 pictures and videos, and bring your own art for a game of your own.
 [web/ART.md](web/ART.md) says where the art comes from, and [web/FONTS.md](web/FONTS.md) does
 the same for the two fonts.
 
-Reports and ideas are welcome as [issues](https://github.com/miri-lang/afkade/issues). Pull
+Reports and ideas are welcome as [issues](https://github.com/miri-lang/lumbolt/issues). Pull
 requests are not taken for now.

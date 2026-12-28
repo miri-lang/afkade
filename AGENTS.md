@@ -1,6 +1,6 @@
-# Agent guide for Afkade
+# Agent guide for Lumbolt
 
-Afkade is a browser arcade game written in the
+Lumbolt is a browser arcade game written in the
 [Miri programming language](https://miri-lang.org). Two things are being made
 here at once: a game people want to play, and an example of what a real Miri
 project looks like. Every file is read as both.
@@ -28,8 +28,8 @@ instead of guessing:
 miri view --type Array --public                # what can be called on a type
 miri view system.math --outline --public       # what a module offers
 miri explain MER_TYP_002                       # the rule behind a diagnostic
-miri check src/afkade.mi --format json         # errors, with repairs
-miri fix src/afkade.mi --apply --yes           # apply the recorded repairs
+miri check src/lumbolt.mi --format json        # errors, with repairs
+miri fix src/lumbolt.mi --apply --yes          # apply the recorded repairs
 ```
 
 The compiler is `miri` on `PATH`, or whatever `local.mk` sets `MIRI` to. Use
@@ -39,7 +39,7 @@ the commit in `.miri-version`; CI does.
 
 | Path | What it holds |
 |---|---|
-| `src/afkade.mi` | The program: device buffers, seed kernels, the `gpu frame` block. |
+| `src/lumbolt.mi` | The program: device buffers, seed kernels, the `gpu frame` block. |
 | `src/fields.mi` | What the numbers in those buffers mean: a name for each field. |
 | `src/<topic>.mi` | Functions the kernels call, one topic per file, imported with `use local.<topic>`. |
 | `src/<topic>_test.mi` | Their tests. |

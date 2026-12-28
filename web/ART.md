@@ -23,7 +23,7 @@ page for links to it.
 |---|---|
 | Made by | Viacheslav Shynkarenko, 2026 |
 | Made with | The image model Nano Banana 3, from written directions, then cut out, coloured and packed |
-| Licence | [All rights reserved](../LICENSES/LicenseRef-Afkade-Art.txt) |
+| Licence | [All rights reserved](../LICENSES/LicenseRef-Lumbolt-Art.txt) |
 
 You may build and play the game with it, and show the game in pictures, videos and streams.
 Any other use needs written permission first.

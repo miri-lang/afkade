@@ -9,7 +9,7 @@
 // are not in this repository, because their licence does not allow it. Without them
 // the most important ones are made on the spot from plain waves.
 
-const MUTED = "afkade.muted";
+const MUTED = "lumbolt.muted";
 const LOWEST_NOTE = 110;
 // The steps of a pentatonic scale, in semitones: any two of them sound well.
 const SCALE = [0, 3, 5, 7, 10];

@@ -30,8 +30,8 @@ const CONTINUE_SECONDS = 10;
 const COINS_PER_RUN = 3;
 const LOST_FADE = 1.5;
 const MOST_SEEDS = 1000000;
-const BEST = "afkade.best";
-const SHIP = "afkade.ship";
+const BEST = "lumbolt.best";
+const SHIP = "lumbolt.ship";
 
 // In the order of `src/ships.mi`, where the kernels know where each one stands and what
 // it starts with.
@@ -367,16 +367,16 @@ async function sheets(responses, length) {
 
 // The driver writes what goes wrong on the console, which a tablet does not have.
 function watch(device) {
-  device.addEventListener("uncapturederror", ({ error }) => explain(`Afkade cannot run on this GPU. ${error.message}`), { once: true });
+  device.addEventListener("uncapturederror", ({ error }) => explain(`Lumbolt cannot run on this GPU. ${error.message}`), { once: true });
   device.lost.then(() => explain("The browser has taken the GPU away from the game. Load the page again to play."));
 }
 
 async function start() {
   if (!navigator.gpu) {
-    explain("Afkade runs on your GPU through WebGPU, which this browser does not offer. An iPad or iPhone needs iPadOS or iOS 26, whichever browser it uses. On Android, use a current Chrome on Android 12 or later. On a computer, use a current Chrome or Edge, or Safari on macOS 26.");
+    explain("Lumbolt runs on your GPU through WebGPU, which this browser does not offer. An iPad or iPhone needs iPadOS or iOS 26, whichever browser it uses. On Android, use a current Chrome on Android 12 or later. On a computer, use a current Chrome or Edge, or Safari on macOS 26.");
     return;
   }
-  const [program, ...pictures] = await Promise.all(["afkade.json", ...SHEETS].map(download));
+  const [program, ...pictures] = await Promise.all(["lumbolt.json", ...SHEETS].map(download));
   const manifest = await program.json();
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   // The game reads these numbers once, before its first frame.
@@ -393,5 +393,5 @@ async function start() {
 
 start().catch((error) => {
   console.error(error);
-  explain(`Afkade could not start on this device. ${error.message}`);
+  explain(`Lumbolt could not start on this device. ${error.message}`);
 });

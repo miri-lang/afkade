@@ -3,7 +3,7 @@
 
 // What the numbers in the device's buffers mean. A buffer holds plain numbers, so whatever
 // has several parts, like a drone, takes a few places in a row, and a name here says which
-// place is which. How many places each one takes is in `afkade`, beside the buffers.
+// place is which. How many places each one takes is in `lumbolt`, beside the buffers.
 
 use system.math
 use local.arena

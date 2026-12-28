@@ -16,7 +16,7 @@ AUDIO ?=
 -include local.mk
 
 SOURCES := $(shell find src -name '*.mi')
-BUNDLE := build/afkade
+BUNDLE := build/lumbolt
 SITE := build/site
 # Safari cannot tell which `select` the first of these calls. The second gives the same.
 # TODO: copy the bundle as it is when the compiler writes a conversion Safari accepts.
@@ -43,9 +43,9 @@ test:
 
 build:
 	@mkdir -p $(BUNDLE) $(SITE)
-	$(MIRI) build --release --target web-gpu --out $(BUNDLE) src/afkade.mi
+	$(MIRI) build --release --target web-gpu --out $(BUNDLE) src/lumbolt.mi
 	cp web/* $(BUNDLE)/miri-gpu.js $(SITE)/
-	sed 's/$(CAST)/$(SAFE_CAST)/g' $(BUNDLE)/afkade.json > $(SITE)/afkade.json
+	sed 's/$(CAST)/$(SAFE_CAST)/g' $(BUNDLE)/lumbolt.json > $(SITE)/lumbolt.json
 	@rm -rf $(SITE)/audio && mkdir $(SITE)/audio
 	@echo '[]' > $(SITE)/audio/songs.json && echo '{}' > $(SITE)/audio/sounds.json
 	$(if $(AUDIO),cp $(AUDIO)/* $(SITE)/audio/)

@@ -27,7 +27,7 @@ export const PHASE = { waiting: 0, flying: 1, finale: 2, over: 3, choosing: 4 };
  */
 export async function openStage(site, settings = [0, 0, 0, 0], art = null) {
   const { mount } = await import(pathToFileURL(resolve(site, "miri-gpu.js")).href);
-  const manifest = JSON.parse(readFileSync(resolve(site, "afkade.json"), "utf8"));
+  const manifest = JSON.parse(readFileSync(resolve(site, "lumbolt.json"), "utf8"));
   const { width, height } = manifest.canvas;
   manifest.buffers.find(({ name }) => name === "settings").initialData = settings;
   manifest.buffers.find(({ name }) => name === "art").initialData = art;

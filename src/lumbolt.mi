@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) Viacheslav Shynkarenko
 
-// Afkade in Miri: gather the swarm, then light it up.
+// Lumbolt in Miri: gather the swarm, then light it up.
 //
 // Everything here lives on the GPU. The kernels at the top level run once. The ones in
 // `gpu frame` run in order on every display frame, in three parts:
