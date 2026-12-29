@@ -95,6 +95,8 @@ kernel or a function, not as a framework layer.
   the index.
 - A kernel does one thing. What only one thread decides is a `forall i in 0..1` for each
   topic: it changes `run_b` in place and finds what the topics above it decided.
+- A place, a speed and a direction are each one `Vec2<f32>`, never an `x` and a `y` of their
+  own: `drone.place + drone.speed * step`. `src/places.mi` has the arithmetic they share.
 - A function with several results returns one value that holds them: a vector for a colour or
   a place, a type of its own for the rest.
 - Fields that belong together are a type of their own inside the larger one.
@@ -149,7 +151,9 @@ the feature it interrupted.
    fixed: `// TODO: use a bit shift when kernels have it.` Never put a
    task id or a link to the tracker in it.
 4. **A missing feature is reported too**, as what the game needs to do and why
-   today's language cannot, not as a proposed syntax.
+   today's language cannot, not as a proposed syntax. Where the code would be better with it,
+   a `TODO` says what is missing and what changes then, so `grep -rn TODO src web` finds the
+   places once the language has it.
 
 ## 6. Planning and landing
 

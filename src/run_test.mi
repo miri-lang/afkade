@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) Viacheslav Shynkarenko
 
+use system.gpu.vector
 use system.testing.{assert, assert_eq}
 use local.run
 use local.tuning
@@ -54,16 +55,17 @@ fn charge_stops_when_it_is_full()
 
 @test
 fn a_far_pointer_asks_for_full_speed_and_no_more()
-    assert_eq(throttle(600.0, 600.0), PLAYER_SPEED)
-    assert_eq(throttle(-900.0, 900.0), -PLAYER_SPEED)
+    assert_eq(throttle(Vec2(600.0, 0.0)).x, PLAYER_SPEED)
+    assert_eq(throttle(Vec2(0.0, -900.0)).y, -PLAYER_SPEED)
 
 @test
 fn a_close_pointer_asks_for_less()
-    assert(throttle(20.0, 20.0) < PLAYER_SPEED * 0.5)
+    assert(throttle(Vec2(20.0, 0.0)).x < PLAYER_SPEED * 0.5)
 
 @test
 fn easing_never_passes_its_target()
     assert_eq(eased(0.0, 10.0, 100.0, 1.0), 10.0)
+    assert_eq(steered(Vec2(0.0, 0.0), Vec2(3.0, 10.0), 100.0, 1.0).y, 10.0)
 
 @test
 fn one_drone_costs_less_than_a_plate()

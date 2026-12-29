@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) Viacheslav Shynkarenko
+
+// The arithmetic of places. A place, a speed and the way from one place to another are all a
+// pair of numbers, one along x and one along y.
+//
+// TODO: use `length`, `distance` and `normalize` when the vector functions run on the CPU too,
+// where the tests are.
+//
+// TODO: write `Vec2(1.0, 2.0)` for `Vec2<f32>(1.0, 2.0)`, here and in the other files, when the
+// numbers of a vector take the width of the vector they are added to.
+
+use system.gpu.vector
+use system.math
+
+/// How long `way` is.
+fn span(way Vec2<f32>) f32
+    sqrt(way.x * way.x + way.y * way.y)
+
+/// How far two places are from each other.
+fn apart(place Vec2<f32>, other Vec2<f32>) f32
+    span(other - place)
+
+/// The direction from `place` to `other`, 1 long. Where the two are all but the same it is
+/// shorter.
+fn toward(place Vec2<f32>, other Vec2<f32>) Vec2<f32>
+    (other - place) / max(apart(place, other), 0.01)
+
+/// The direction at `angle`, in radians, 1 long. At 0 it is along x.
+fn heading(angle f32) Vec2<f32>
+    Vec2(cos(angle), sin(angle))
+
+/// `way` turned by a quarter, from x toward y.
+fn beside(way Vec2<f32>) Vec2<f32>
+    Vec2(-way.y, way.x)
+
+/// How far `place` is from the line between two others.
+fn from_line(place Vec2<f32>, start Vec2<f32>, end Vec2<f32>) f32
+    let along = end - start
+    let way = place - start
+    let share = (way.x * along.x + way.y * along.y) / max(along.x * along.x + along.y * along.y, 0.0001)
+    apart(place, start + along * clamp(share, 0.0, 1.0))
+
+/// How far a place is from the edge of a rectangle, when it is `outside` that far along each
+/// axis. Below 0 inside.
+fn outside_box(outside Vec2<f32>) f32
+    let corner = Vec2<f32>(max(outside.x, 0.0), max(outside.y, 0.0))
+    span(corner) + min(max(outside.x, outside.y), 0.0)
+
+/// Whether a place is in a picture, when `share` is how much of its width and of its height lies
+/// before it.
+fn is_within(share Vec2<f32>) bool
+    share.x > 0.0 and share.x < 1.0 and share.y > 0.0 and share.y < 1.0

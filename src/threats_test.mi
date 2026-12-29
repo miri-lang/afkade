@@ -1,21 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) Viacheslav Shynkarenko
 
+use system.gpu.vector
 use system.testing.{assert, assert_eq}
 use local.threats
 use local.tuning
-
-@test
-fn a_point_beside_a_line_is_measured_to_the_line()
-    assert_eq(from_line(50.0, 7.0, 0.0, 0.0, 100.0, 0.0), 7.0)
-
-@test
-fn a_point_past_the_end_is_measured_to_the_end()
-    assert_eq(from_line(103.0, 4.0, 0.0, 0.0, 100.0, 0.0), 5.0)
-
-@test
-fn a_line_without_length_is_a_point()
-    assert_eq(from_line(3.0, 4.0, 0.0, 0.0, 0.0, 0.0), 5.0)
 
 @test
 fn a_column_of_darters_flies_on_both_sides_of_its_line()
@@ -37,23 +26,23 @@ fn the_gun_reaches_the_grounder_from_outside_its_body()
 
 @test
 fn the_train_waits_for_its_warning()
-    assert(not under_train(1.0, 500.0, TRAIN_EVERY - 0.1, 500.0))
+    assert(not under_train(Vec2(1.0, 500.0), TRAIN_EVERY - 0.1, 500.0))
 
 @test
 fn the_train_crushes_what_is_on_its_track()
     let clock f32 = TRAIN_EVERY + 1.0
     let middle = train_front(clock) - TRAIN_LENGTH * 0.5
-    assert(under_train(middle, 500.0, clock, 500.0))
-    assert(not under_train(middle, 500.0 + TRAIN_HALF_WIDTH, clock, 500.0))
+    assert(under_train(Vec2(middle, 500.0), clock, 500.0))
+    assert(not under_train(Vec2(middle, 500.0 + TRAIN_HALF_WIDTH), clock, 500.0))
 
 @test
 fn a_darter_flies_on_past_the_point_it_aimed_at()
-    assert(not has_flown(500.0 + DART_RUNOUT - 1.0, 300.0, DART_SPEED, 0.0, 500.0, 300.0))
-    assert(has_flown(500.0 + DART_RUNOUT + 1.0, 300.0, DART_SPEED, 0.0, 500.0, 300.0))
+    assert(not has_flown(Vec2(500.0 + DART_RUNOUT - 1.0, 300.0), Vec2(DART_SPEED, 0.0), Vec2(500.0, 300.0)))
+    assert(has_flown(Vec2(500.0 + DART_RUNOUT + 1.0, 300.0), Vec2(DART_SPEED, 0.0), Vec2(500.0, 300.0)))
 
 @test
 fn a_darter_on_its_way_in_has_not_flown()
-    assert(not has_flown(500.0 - DART_RUNUP, 300.0, DART_SPEED, 0.0, 500.0, 300.0))
+    assert(not has_flown(Vec2(500.0 - DART_RUNUP, 300.0), Vec2(DART_SPEED, 0.0), Vec2(500.0, 300.0)))
 
 @test
 fn the_beam_burns_only_after_its_warning()
@@ -75,3 +64,12 @@ fn the_ray_that_warns_is_weaker_than_the_beam()
 fn a_danger_shows_itself_only_when_its_warning_begins()
     assert(not is_announced(TRAIN_EVERY - TRAIN_WARNING - 0.1, TRAIN_EVERY, TRAIN_WARNING))
     assert(is_announced(TRAIN_EVERY - TRAIN_WARNING + 0.1, TRAIN_EVERY, TRAIN_WARNING))
+
+@test
+fn a_column_of_darters_starts_behind_its_aim()
+    let ahead = Vec2<f32>(0.0, 1.0)
+    let aim = Vec2<f32>(500.0, 300.0)
+    let first = dart_start(0, aim, ahead)
+    let last = dart_start(DART_ABREAST - 1, aim, ahead)
+    assert_eq(first.y, aim.y - DART_RUNUP)
+    assert_eq(first.x + last.x, aim.x * 2.0)

@@ -3,6 +3,10 @@
 
 // Every number that decides how a run feels, in one place. Distances are in
 // arena units.
+// TODO: make each colour here one constant, and each list of `_RED`, `_GREEN` and `_BLUE` one list
+// of colours, when a constant can hold a vector.
+// TODO: make each wave, each kind and each material one entry of a list, where now every number of
+// theirs has a list of its own, when a constant can hold a list of structs.
 
 // The run.
 const WAVES = 6

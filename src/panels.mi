@@ -5,6 +5,7 @@
 // and the ships before a run, the cards between two waves. Each shows one piece of the
 // art. Places are in points, and the page writes its words over them.
 
+use system.gpu.vector
 use system.math
 use local.art
 use local.bolts
@@ -23,6 +24,7 @@ const PICTURES = 14
 const FRAMES = 17
 const PANELS = 20
 
+// TODO: make each piece one entry of a list when a constant can hold a list of structs.
 // The pieces of art, and where each lies in the atlas: left, top, width and height.
 const INK = 0
 const TUBE = 1
@@ -65,65 +67,73 @@ const PIP_STRIDE = 3.25
 const PIP_SIZE = 8.0
 const PIP_DEPTH = 340.0
 
-/// A panel: the piece of art it shows, its left and top edge, and how wide it is. Its height
-/// follows from the shape of the piece.
+/// A panel: the piece of art it shows, its top left corner, and how wide it is. Its height follows
+/// from the shape of the piece.
 struct Panel
     piece int
-    left f32
-    top f32
+    corner Vec2<f32>
     width f32
 
 /// The panel with this `number`. A plate may be broken instead, and the frame of a card golden.
+// TODO: choose with one `match` when an arm can name a constant, or a range from one to another.
 fn panel_of(number int) Panel
-    if number == SCORE_INK: return Panel(piece: INK, left: 0.0, top: 6.0, width: 210.0)
-    if number == CHAIN_INK: return Panel(piece: INK, left: 1070.0, top: 280.0, width: 210.0)
-    if number == CHARGE_TUBE: return Panel(piece: TUBE, left: 520.0, top: 674.0, width: 240.0)
+    if number == SCORE_INK: return Panel(piece: INK, corner: Vec2<f32>(0.0, 6.0), width: 210.0)
+    if number == CHAIN_INK: return Panel(piece: INK, corner: Vec2<f32>(1070.0, 280.0), width: 210.0)
+    if number == CHARGE_TUBE: return Panel(piece: TUBE, corner: Vec2<f32>(520.0, 674.0), width: 240.0)
     if number < LOGO
-        let plate = number - PLATE_ICONS
-        return Panel(piece: PLATE, left: 14.0 + plate as f32 * 33.0, top: 678.0, width: 32.0)
-    if number == LOGO: return Panel(piece: LOGO_ART, left: 320.0, top: 14.0, width: 640.0)
+        let left = 14.0 + (number - PLATE_ICONS) as f32 * 33.0
+        return Panel(piece: PLATE, corner: Vec2(left, 678.0), width: 32.0)
+    if number == LOGO: return Panel(piece: LOGO_ART, corner: Vec2<f32>(320.0, 14.0), width: 640.0)
     if number < PICTURES
-        let left = shown_x(number - SHIP_ROW) - SHOWN_SIZE * 0.5
-        let top = SHIP_TOP + SHOWN_MIDDLE - SHOWN_SIZE * 0.5
-        return Panel(piece: SHIP_ART, left: left, top: top, width: SHOWN_SIZE)
+        let corner = shown_middle(number - SHIP_ROW) - SHOWN_SIZE * 0.5
+        return Panel(piece: SHIP_ART, corner: corner, width: SHOWN_SIZE)
     if number < FRAMES
-        let left = card_left(number - PICTURES) + 22.0
-        return Panel(piece: PICTURE, left: left, top: CARD_TOP + 74.0, width: 196.0)
-    Panel(piece: FRAME, left: card_left(number - FRAMES), top: CARD_TOP, width: CARD_WIDTH)
+        let corner = card_corner(number - PICTURES) + Vec2<f32>(22.0, 74.0)
+        return Panel(piece: PICTURE, corner: corner, width: 196.0)
+    Panel(piece: FRAME, corner: card_corner(number - FRAMES), width: CARD_WIDTH)
 
-/// How high `panel` is.
-fn panel_height(panel Panel) f32
-    panel.width * PIECE_HEIGHT[panel.piece] as f32 / PIECE_WIDTH[panel.piece] as f32
+/// How wide and how high a piece is, in texels.
+fn piece_size(piece int) Vec2<f32>
+    Vec2(PIECE_WIDTH[piece] as f32, PIECE_HEIGHT[piece] as f32)
+
+/// How wide and how high `panel` is.
+fn panel_size(panel Panel) Vec2<f32>
+    let size = piece_size(panel.piece)
+    Vec2(panel.width, panel.width * size.y / size.x)
 
 /// Whether a meter may be at a point of the screen. Most of the picture has none, and
 /// need not look through the list.
-fn near_meters(x f32, y f32) bool
-    y < METERS_TOP or y > METERS_BOTTOM or x > CHAIN_LEFT and y > CHAIN_TOP and y < CHAIN_BOTTOM
+fn near_meters(point Vec2<f32>) bool
+    let in_chain = point.x > CHAIN_LEFT and point.y > CHAIN_TOP and point.y < CHAIN_BOTTOM
+    point.y < METERS_TOP or point.y > METERS_BOTTOM or in_chain
 
 /// Whether panel `number` shows its piece upside down: the ink that comes from the right.
 fn is_turned(number int) bool
     number == CHAIN_INK
 
 /// Whether a press at a point of the screen ends a lost run for good.
-fn is_quit(x f32, y f32) bool
-    y >= QUIT_TOP and x >= QUIT_LEFT and x < QUIT_RIGHT
+fn is_quit(point Vec2<f32>) bool
+    point.y >= QUIT_TOP and point.x >= QUIT_LEFT and point.x < QUIT_RIGHT
 
-/// How far along the glass of a tube `u` is, 0 at its left end and 1 at its right.
-fn along_glass(u f32) f32
-    (u - GLASS_LEFT) / (GLASS_RIGHT - GLASS_LEFT)
+/// How far along the glass of a tube a point at `share` of its width is, 0 at the left end of the
+/// glass and 1 at its right.
+fn along_glass(share f32) f32
+    (share - GLASS_LEFT) / (GLASS_RIGHT - GLASS_LEFT)
 
-/// Whether a point of a tube is in its glass.
-fn in_glass(u f32, v f32) bool
-    u > GLASS_LEFT and u < GLASS_RIGHT and v > GLASS_TOP and v < GLASS_BOTTOM
+/// Whether a point of a tube is in its glass, when `share` is how much of the width and of the
+/// height of the tube lies before it.
+fn in_glass(share Vec2<f32>) bool
+    let is_across = share.x > GLASS_LEFT and share.x < GLASS_RIGHT
+    is_across and share.y > GLASS_TOP and share.y < GLASS_BOTTOM
 
-/// How bright the lightning in a tube is at a point of its glass, when the tube is
-/// `filled` that far. `who` sets the shape of the bolts, `crackle` their small bends.
-fn tube_light(along f32, v f32, filled f32, who int, crackle int) f32
+/// How bright the lightning in a tube is `along` its glass and at `down` of its height, when the
+/// tube is `filled` that far. `who` sets the shape of the bolts, `crackle` their small bends.
+fn tube_light(along f32, down f32, filled f32, who int, crackle int) f32
     if along > filled: return 0.0
     var light f32 = 0.22 + 0.5 * exp((along - filled) * 40.0)
     for bolt in 0..TUBE_BOLTS
         let bend = bolt_bend(who + bolt, fract(along * 2.0 + bolt as f32 * 0.37), crackle)
-        let off = abs(v - 0.51 - bend * 1.5)
+        let off = abs(down - 0.51 - bend * 1.5)
         light += exp(off * -28.0) * 1.1
     light
 
@@ -136,13 +146,13 @@ fn card_light(away f32, turn f32, crackle int) f32
         light += exp(abs(away - 2.0 - bend * 60.0) * -0.8)
     light
 
-/// Which of the pips of an upgrade is at a point `x`, `y` from the middle of their row, or
+/// Which of the pips of an upgrade is at the point that lies `way` from the middle of their row, or
 /// `NO_PIP`. There is one of this `size` for each level.
-fn pip_at(x f32, y f32, size f32) int
+fn pip_at(way Vec2<f32>, size f32) int
     let stride = size * PIP_STRIDE
-    let from_first = x + stride * HIGHEST_LEVEL as f32 * 0.5
+    let from_first = way.x + stride * HIGHEST_LEVEL as f32 * 0.5
     let pip = floor(from_first / stride)
-    let off = abs(from_first - (pip + 0.5) * stride) + abs(y)
+    let off = abs(from_first - (pip + 0.5) * stride) + abs(way.y)
     if pip < 0.0 or pip >= HIGHEST_LEVEL as f32 or off > size: return NO_PIP
     pip as int
 

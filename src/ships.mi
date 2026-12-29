@@ -5,6 +5,7 @@
 // starts a run with one upgrade of its own. The page writes a name under each, in the
 // same order.
 
+use system.gpu.vector
 use system.math
 use local.art
 use local.tuning
@@ -27,16 +28,16 @@ const SHOWN_SIZE = 150.0
 const SHOWN_MIDDLE = 88.0
 
 /// The ship at a point of the screen, or `NO_SHIP`.
-fn ship_under(x f32, y f32) int
-    let ship = floor((x - SHIPS_LEFT) / SHIP_STRIDE)
-    let inside = x - SHIPS_LEFT - ship * SHIP_STRIDE < SHIP_WIDTH
-    if y < SHIP_TOP or y >= SHIP_TOP + SHIP_HEIGHT: return NO_SHIP
+fn ship_under(point Vec2<f32>) int
+    let ship = floor((point.x - SHIPS_LEFT) / SHIP_STRIDE)
+    let inside = point.x - SHIPS_LEFT - ship * SHIP_STRIDE < SHIP_WIDTH
+    if point.y < SHIP_TOP or point.y >= SHIP_TOP + SHIP_HEIGHT: return NO_SHIP
     if ship < 0.0 or ship >= SHIPS as f32 or not inside: return NO_SHIP
     ship as int
 
-/// Where the middle of `ship` is in the row, from the left of the screen.
-fn shown_x(ship int) f32
-    SHIPS_LEFT + ship as f32 * SHIP_STRIDE + SHIP_WIDTH * 0.5
+/// The middle of `ship` in the row.
+fn shown_middle(ship int) Vec2<f32>
+    Vec2(SHIPS_LEFT + ship as f32 * SHIP_STRIDE + SHIP_WIDTH * 0.5, SHIP_TOP + SHOWN_MIDDLE)
 
 /// The left edge of the art of `ship` in the atlas.
 fn ship_art_x(ship int) int

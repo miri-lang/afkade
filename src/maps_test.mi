@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) Viacheslav Shynkarenko
 
+use system.gpu.vector
 use system.math
 use system.testing.{assert, assert_eq}
 use local.arena
@@ -29,19 +30,7 @@ fn no_stack_stands_on_the_rails()
 @test
 fn a_run_starts_in_the_open()
     for stack in 0..STACKS
-        assert(stack_gap(stack, ARENA_WIDTH * 0.5, ARENA_HEIGHT * 0.5) > 200.0)
-
-@test
-fn a_point_under_a_stack_is_below_zero()
-    assert_eq(outside_box(-3.0, -8.0), -3.0)
-
-@test
-fn a_point_past_a_corner_is_measured_to_the_corner()
-    assert_eq(outside_box(3.0, 4.0), 5.0)
-
-@test
-fn a_point_beside_an_edge_is_measured_to_the_edge()
-    assert_eq(outside_box(-3.0, 4.0), 4.0)
+        assert(stack_gap(stack, arena_middle()) > 200.0)
 
 @test
 fn the_train_takes_the_rail_nearest_to_the_player()
@@ -51,11 +40,10 @@ fn the_train_takes_the_rail_nearest_to_the_player()
 
 @test
 fn a_stack_near_the_camera_hides_the_floor_behind_it()
-    let left = STACK_COLUMN[0] as f32 * CELL_SIZE
-    let top = STACK_ROW[0] as f32 * CELL_SIZE
-    assert(may_hide(0, left - 20.0, top - 20.0))
-    assert(may_hide(0, left + 20.0, top + 20.0))
-    assert(not may_hide(0, left - 400.0, top - 400.0))
+    let start = stack_start(0)
+    assert(may_hide(0, start - 20.0))
+    assert(may_hide(0, start + 20.0))
+    assert(not may_hide(0, start - 400.0))
 
 @test
 fn at_most_five_stacks_may_hide_one_cell()
@@ -64,28 +52,36 @@ fn at_most_five_stacks_may_hide_one_cell()
             for map in 0..MAPS
                 var hiding = 0
                 for stack in FIRST_STACK[map]..FIRST_STACK[map + 1]
-                    if may_hide(stack, (column as f32 + 0.5) * CELL_SIZE, (row as f32 + 0.5) * CELL_SIZE): hiding += 1
+                    if may_hide(stack, cell_middle(column, row)): hiding += 1
                 assert(hiding <= MOST_HIDING)
 
 @test
 fn a_body_that_runs_into_a_stack_is_put_beside_it()
-    let left = STACK_COLUMN[0] as f32 * CELL_SIZE
-    let y = (STACK_ROW[0] as f32 + 2.0) * CELL_SIZE
-    assert_eq(cleared_x(0, left + 2.0, y, 9.0), left - 9.0)
-    assert_eq(cleared_y(0, left + 2.0, y, 9.0), y)
+    let start = stack_start(0)
+    let from_left = put_beside(0, start + Vec2<f32>(2.0, 40.0), 9.0)
+    assert_eq(from_left.x, start.x - 9.0)
+    assert_eq(from_left.y, start.y + 40.0)
+    let from_top = put_beside(0, start + Vec2<f32>(40.0, 2.0), 9.0)
+    assert_eq(from_top.x, start.x + 40.0)
+    assert_eq(from_top.y, start.y - 9.0)
 
 @test
 fn a_body_in_the_open_stays_where_it_is()
-    assert_eq(cleared_x(0, 10.0, 10.0, 9.0), 10.0)
-    assert_eq(cleared_y(0, 10.0, 10.0, 9.0), 10.0)
+    let place = put_beside(0, Vec2(10.0, 10.0), 9.0)
+    assert_eq(place.x, 10.0)
+    assert_eq(place.y, 10.0)
+
+@test
+fn no_body_is_left_under_a_stack_of_its_map()
+    for stack in FIRST_STACK[DUNES]..FIRST_STACK[DUNES + 1]
+        let place = cleared(DUNES, stack_start(stack) + 5.0, 9.0)
+        assert(stack_gap(stack, place) > 8.9)
 
 @test
 fn a_shadow_falls_on_one_side_of_a_stack()
-    let right = (STACK_COLUMN[0] + STACK_COLUMNS[0]) as f32 * CELL_SIZE
-    let left = STACK_COLUMN[0] as f32 * CELL_SIZE
-    let y = (STACK_ROW[0] as f32 + 1.0) * CELL_SIZE
-    assert(in_shadow(0, right + 10.0, y))
-    assert(not in_shadow(0, left - 10.0, y))
+    let start = stack_start(0)
+    assert(in_shadow(0, start + Vec2(stack_size(0).x + 10.0, 20.0)))
+    assert(not in_shadow(0, start + Vec2<f32>(-10.0, 20.0)))
 
 @test
 fn a_run_begins_in_the_yard()
@@ -115,17 +111,15 @@ fn every_map_has_stacks_and_lamps_of_its_own()
 @test
 fn only_the_ground_under_a_stack_is_taken()
     let stack = FIRST_STACK[DUNES]
-    let x = STACK_COLUMN[stack] as f32 * CELL_SIZE + 5.0
-    let y = STACK_ROW[stack] as f32 * CELL_SIZE + 5.0
-    assert(is_taken(DUNES, x, y))
-    assert(not is_taken(DUNES, ARENA_WIDTH * 0.5, ARENA_HEIGHT * 0.5))
+    assert(is_taken(DUNES, stack_start(stack) + 5.0))
+    assert(not is_taken(DUNES, arena_middle()))
 
 @test
 fn a_mirror_falls_from_its_back_to_its_front()
     let stack = FIRST_STACK[DUNES]
     assert(is_mirror(stack))
-    let back = STACK_ROW[stack] as f32 * CELL_SIZE
-    let front = back + STACK_ROWS[stack] as f32 * CELL_SIZE
+    let back = stack_start(stack).y
+    let front = back + stack_size(stack).y
     assert(abs(roof_height(stack, back - lean(MIRROR_HEIGHT as f32)) - MIRROR_HEIGHT as f32) < 0.01)
     assert(abs(roof_height(stack, front - lean(MIRROR_LOW)) - MIRROR_LOW) < 0.01)
 
@@ -144,17 +138,17 @@ fn nothing_stands_in_a_canal()
 
 @test
 fn a_run_starts_beside_the_water_and_not_over_it()
-    let shore = from_water(ARENA_WIDTH * 0.5, ARENA_HEIGHT * 0.5)
+    let shore = from_water(arena_middle())
     assert(shore > 0.0 and shore < NOTICE_RADIUS)
 
 @test
 fn water_is_measured_to_the_nearest_canal()
-    assert_eq(from_water(2000.0, CANAL_AT[0]), -CANAL_HALF)
-    assert_eq(from_water(CANAL_AT[2] + CANAL_HALF + 7.0, 1300.0), 7.0)
+    assert_eq(from_water(Vec2(2000.0, CANAL_AT[0])), -CANAL_HALF)
+    assert_eq(from_water(Vec2(CANAL_AT[2] + CANAL_HALF + 7.0, 1300.0)), 7.0)
 
 @test
 fn the_surge_takes_the_canal_nearest_to_the_player()
     for canal in 0..CANALS
         let x = (1500.0 if canal < CANALS_ALONG_X else CANAL_AT[canal]) as f32
         let y = (CANAL_AT[canal] if canal < CANALS_ALONG_X else 1300.0) as f32
-        assert_eq(nearest_canal(x, y), canal)
+        assert_eq(nearest_canal(Vec2(x, y)), canal)

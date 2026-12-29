@@ -22,6 +22,7 @@ const RECORDED = 1.7;
 // A crowd breaks in one moment. The same sound starts again only after this many seconds.
 const LEAST_GAP = 0.09;
 // In the order of `src/kinds.mi`: the sound of a kind that breaks, and its loudness.
+// TODO: name each kind here when the built game names the constants of the program.
 const BREAKING = [["break-drone", 0.7], ["break-darter", 0.9], ["break-cell", 0.6], ["break-insulator", 0.9], ["break-brute", 1.1]];
 // The gun breaks a Mite five times a second. Fewer than this at once make no sound.
 const FEW_MITES = 3;

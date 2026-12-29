@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) Viacheslav Shynkarenko
 
+use system.gpu.vector
 use system.testing.{assert, assert_eq}
 use local.arena
 use local.art
@@ -10,17 +11,17 @@ use local.tuning
 @test
 fn every_ship_is_found_at_its_place_in_the_row()
     for ship in 0..SHIPS
-        assert_eq(ship_under(shown_x(ship), SHIP_TOP + SHOWN_MIDDLE), ship)
+        assert_eq(ship_under(shown_middle(ship)), ship)
 
 @test
 fn between_the_ships_there_is_none()
-    assert_eq(ship_under(SHIPS_LEFT + SHIP_WIDTH + 1.0, SHIP_TOP + 1.0), NO_SHIP)
-    assert_eq(ship_under(shown_x(0), SHIP_TOP - 1.0), NO_SHIP)
-    assert_eq(ship_under(shown_x(SHIPS), SHIP_TOP + 1.0), NO_SHIP)
+    assert_eq(ship_under(Vec2(SHIPS_LEFT + SHIP_WIDTH + 1.0, SHIP_TOP + 1.0)), NO_SHIP)
+    assert_eq(ship_under(Vec2(shown_middle(0).x, SHIP_TOP - 1.0)), NO_SHIP)
+    assert_eq(ship_under(Vec2(shown_middle(SHIPS).x, SHIP_TOP + 1.0)), NO_SHIP)
 
 @test
 fn the_row_is_in_the_middle_of_the_screen()
-    assert_eq(shown_x(0) + shown_x(SHIPS - 1), SCREEN_WIDTH as f32 / PIXELS_PER_POINT)
+    assert_eq(shown_middle(0).x + shown_middle(SHIPS - 1).x, SCREEN_WIDTH as f32 / PIXELS_PER_POINT)
 
 @test
 fn the_art_of_every_ship_is_inside_the_atlas()

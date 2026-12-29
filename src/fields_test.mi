@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) Viacheslav Shynkarenko
 
+use system.collections.array
 use system.testing.{assert, assert_eq}
 use local.fields
 
@@ -24,3 +25,13 @@ fn no_body_is_mistaken_for_an_empty_pixel()
 @test
 fn the_highest_body_fits_a_buffer_of_32_bits()
     assert(body_at(100000.0, BODY_DRONES - 1) < 2147483647)
+
+@test
+fn a_place_is_two_fields_beside_each_other()
+    var run = Array<f32, 94>()
+    run[CAMERA_X] = 3.0
+    run[CAMERA_Y] = 4.0
+    run[ZOOM] = 0.5
+    assert_eq(place_in(run, CAMERA_X).y, 4.0)
+    assert_eq(camera_in(run).place.x, 3.0)
+    assert_eq(camera_in(run).zoom, 0.5)

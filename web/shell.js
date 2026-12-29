@@ -14,6 +14,8 @@ import { middle, pointAt, press, release } from "./pointer.js";
 import * as sound from "./sound.js";
 import * as touch from "./touch.js";
 
+// The values of `PHASE` in `src/fields.mi`, and some numbers of `src/tuning.mi`.
+// TODO: read them from the built game when it names the constants of the program.
 const WAITING = 0;
 const FLYING = 1;
 const FINALE = 2;

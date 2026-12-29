@@ -3,7 +3,12 @@
 
 // How one drone behaves toward another, and the chance in the swarm.
 
+use system.collections.array
+use system.gpu.atomic
+use system.gpu.vector
 use system.math
+use local.arena
+use local.places
 use local.tuning
 
 const SIGHTED_DRONES = 131072
@@ -26,14 +31,10 @@ fn any_angle(who int, draw int) f32
 // Points that turn by this angle, in radians, from one to the next fill a disc evenly.
 const GOLDEN_ANGLE = 2.39996
 
-/// How far along x spark `spark` of so many `sparks` flies, when together they fill a disc
-/// that `reach` wide from its middle.
-fn scattered_x(spark int, sparks int, reach f32) f32
-    cos(spark as f32 * GOLDEN_ANGLE) * sqrt((spark as f32 + 0.5) / sparks as f32) * reach
-
-/// `scattered_x` along y.
-fn scattered_y(spark int, sparks int, reach f32) f32
-    sin(spark as f32 * GOLDEN_ANGLE) * sqrt((spark as f32 + 0.5) / sparks as f32) * reach
+/// How far spark `spark` of so many `sparks` flies, when together they fill a disc that `reach`
+/// wide from its middle.
+fn scattered(spark int, sparks int, reach f32) Vec2<f32>
+    heading(spark as f32 * GOLDEN_ANGLE) * sqrt((spark as f32 + 0.5) / sparks as f32) * reach
 
 /// How far a drone moves from another `distance` away to keep its own space.
 fn elbow_room(distance f32) f32
@@ -64,3 +65,17 @@ fn downhill(before int, here int, after int) f32
 /// `distance` away is `way` long.
 fn is_detour(way int, distance f32) bool
     way as f32 > distance * 1.1 + 40.0
+
+/// The direction in which the way to the player gets shorter from `cell`, 1 long, or 0 where no
+/// neighbour is nearer. `way` holds the length of the way from each cell.
+// TODO: give the size of the buffer its name when a parameter can be sized by a constant.
+fn way_on(way Array<Atomic<i32>, 36864>, cell int) Vec2<f32>
+    let here = way[cell] as int
+    let across = downhill(way[cell_left(cell)] as int, here, way[cell_right(cell)] as int)
+    let down = downhill(way[cell_above(cell)] as int, here, way[cell_below(cell)] as int)
+    let ahead = Vec2(across, down)
+    ahead / max(span(ahead), 0.01)
+
+/// A place anywhere in the arena for drone `who`, by the same rule as `chance`. It takes two draws.
+fn any_place(who int, draw int) Vec2<f32>
+    Vec2(chance(who, draw) * ARENA_WIDTH, chance(who, draw + 1) * ARENA_HEIGHT)

@@ -4,9 +4,10 @@
 // The signs the picture gives instead of words: the hint to press, and the rim that turns red
 // or gold.
 
+use system.gpu.vector
 use system.math
 use local.light
-use local.threats
+use local.places
 use local.tuning
 
 // How wide the lines of a hint are, in points, and how far above the ship its middle is.
@@ -21,29 +22,30 @@ struct Hint
     line f32
     button bool
 
-/// The hint for a player with a mouse, at the point `x`, `y` from its middle.
-fn mouse_hint(x f32, y f32) Hint
-    let body = from_box(x, y, 15.0, 22.0, 14.0)
-    let wheel = from_line(x, y, 0.0, -20.0, 0.0, -2.0)
+/// The hint for a player with a mouse, at the point that lies `way` from its middle.
+fn mouse_hint(way Vec2<f32>) Hint
+    let body = from_box(way, Vec2(15.0, 22.0), 14.0)
+    let wheel = from_line(way, Vec2(0.0, -20.0), Vec2(0.0, -2.0))
     let line = max(band(body, 0.0, HINT_LINE, 1.0), band(wheel, 0.0, HINT_DETAIL, 1.0))
-    Hint(body: body, line: line, button: body < -3.0 and x < -1.0 and y < -3.0)
+    Hint(body: body, line: line, button: body < -3.0 and way.x < -1.0 and way.y < -3.0)
 
 /// `mouse_hint` for a player with a touch screen: a hand, with a ring where its finger taps.
-fn finger_hint(x f32, y f32) Hint
-    let finger = from_box(x + 4.0, y + 4.0, 5.0, 18.0, 5.0)
-    let palm = from_box(x - 4.0, y - 11.0, 13.0, 12.0, 7.0)
+fn finger_hint(way Vec2<f32>) Hint
+    let finger = from_box(way + 4.0, Vec2(5.0, 18.0), 5.0)
+    let palm = from_box(way - Vec2<f32>(4.0, 11.0), Vec2(13.0, 12.0), 7.0)
     let body = min(finger, palm)
-    let knuckle = min(from_line(x, y, 4.0, 3.0, 4.0, 8.0), from_line(x, y, 11.0, 4.0, 11.0, 8.0))
+    let first_knuckle = from_line(way, Vec2(4.0, 3.0), Vec2(4.0, 8.0))
+    let knuckle = min(first_knuckle, from_line(way, Vec2(11.0, 4.0), Vec2(11.0, 8.0)))
     let line = max(band(body, 0.0, HINT_LINE, 1.0), band(knuckle, 0.0, HINT_DETAIL, 1.0))
-    let ring = abs(apart(x, y, -4.0, -16.0) - 13.0)
-    Hint(body: body, line: line, button: body > 3.0 and y < -6.0 and ring < 1.8)
+    let ring = abs(apart(way, Vec2(-4.0, -16.0)) - 13.0)
+    Hint(body: body, line: line, button: body > 3.0 and way.y < -6.0 and ring < 1.8)
 
-/// How much of the rim of the picture is at a point, `u` of the way across it and `v` of the
-/// way down: 1 at its edge and 0 in most of it.
-fn rim(u f32, v f32) f32
-    let outward = max(abs(u - 0.5), abs(v - 0.5)) * 2.0
-    let share = clamp((outward - 0.72) / 0.28, 0.0, 1.0)
-    share * share
+/// How much of the rim of the picture is at a point, when `share` is how much of the width and of
+/// the height lies before it: 1 at the edge and 0 in most of it.
+fn rim(share Vec2<f32>) f32
+    let outward = max(abs(share.x - 0.5), abs(share.y - 0.5)) * 2.0
+    let near = clamp((outward - 0.72) / 0.28, 0.0, 1.0)
+    near * near
 
 /// How strongly the rim beats in the last seconds of a wave, `clock` seconds into it.
 fn countdown(clock f32) f32

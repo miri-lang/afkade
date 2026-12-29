@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) Viacheslav Shynkarenko
+
+use system.gpu.vector
+use system.math
+use system.testing.{assert, assert_eq}
+use local.places
+
+@test
+fn two_places_are_as_far_apart_from_either_side()
+    let place = Vec2<f32>(1.0, 2.0)
+    let other = Vec2<f32>(4.0, 6.0)
+    assert_eq(apart(place, other), 5.0)
+    assert_eq(apart(other, place), 5.0)
+
+@test
+fn a_direction_is_one_long()
+    assert(abs(span(toward(Vec2(3.0, 9.0), Vec2(-40.0, 2.0))) - 1.0) < 0.001)
+    assert(abs(span(heading(2.4)) - 1.0) < 0.001)
+
+@test
+fn a_direction_leads_to_the_other_place()
+    let ahead = toward(Vec2(10.0, 10.0), Vec2(10.0, 30.0))
+    assert_eq(ahead.x, 0.0)
+    assert_eq(ahead.y, 1.0)
+
+@test
+fn a_place_has_no_direction_to_itself()
+    assert_eq(span(toward(Vec2(7.0, 7.0), Vec2(7.0, 7.0))), 0.0)
+
+@test
+fn beside_a_way_is_a_quarter_turn_from_it()
+    let side = beside(Vec2(2.0, 0.0))
+    assert_eq(side.x, 0.0)
+    assert_eq(side.y, 2.0)
+
+@test
+fn a_place_beside_a_line_is_measured_to_the_line()
+    assert_eq(from_line(Vec2(50.0, 7.0), Vec2(0.0, 0.0), Vec2(100.0, 0.0)), 7.0)
+
+@test
+fn a_place_past_the_end_is_measured_to_the_end()
+    assert_eq(from_line(Vec2(103.0, 4.0), Vec2(0.0, 0.0), Vec2(100.0, 0.0)), 5.0)
+
+@test
+fn a_line_without_length_is_a_place()
+    assert_eq(from_line(Vec2(3.0, 4.0), Vec2(0.0, 0.0), Vec2(0.0, 0.0)), 5.0)
+
+@test
+fn a_place_inside_a_rectangle_is_below_zero()
+    assert_eq(outside_box(Vec2(-3.0, -8.0)), -3.0)
+
+@test
+fn a_place_past_a_corner_is_measured_to_the_corner()
+    assert_eq(outside_box(Vec2(3.0, 4.0)), 5.0)
+
+@test
+fn a_place_beside_an_edge_is_measured_to_the_edge()
+    assert_eq(outside_box(Vec2(-3.0, 4.0)), 4.0)
+
+@test
+fn a_picture_ends_at_all_four_sides()
+    assert(is_within(Vec2(0.5, 0.5)))
+    for share in [-0.1, 1.1]
+        assert(not is_within(Vec2(share as f32, 0.5)))
+        assert(not is_within(Vec2(0.5, share as f32)))

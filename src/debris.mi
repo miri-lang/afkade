@@ -10,8 +10,8 @@ use system.gpu.vector
 use system.math
 use local.kinds
 use local.light
+use local.places
 use local.swarm
-use local.threats
 use local.tuning
 
 // What a wreck is made of: one of the kinds of drones in `kinds`, or one of these.
@@ -49,13 +49,13 @@ fn shard_heat(material int, age f32) f32
     if material == SMOKE: return 0.0
     max(0.0, 1.0 - age / HEAT_SECONDS)
 
-/// Whether a shard covers the point `dx`, `dy` from its middle. It is `size` wide,
+/// Whether a shard covers the point that lies `way` from its middle. It is `size` wide,
 /// `slim` times as high, and turned by `turn`.
-fn in_shard(dx f32, dy f32, size f32, slim f32, turn f32) bool
-    let along = abs(dx * cos(turn) + dy * sin(turn))
-    let beside = abs(dy * cos(turn) - dx * sin(turn))
+fn in_shard(way Vec2<f32>, size f32, slim f32, turn f32) bool
+    let along = abs(way.x * cos(turn) + way.y * sin(turn))
+    let aside = abs(way.y * cos(turn) - way.x * sin(turn))
     // Two of its corners are cut off, so it is no plain box.
-    along < size * 0.5 and beside < size * 0.5 * slim * (1.4 - along * 2.0 / size)
+    along < size * 0.5 and aside < size * 0.5 * slim * (1.4 - along * 2.0 / size)
 
 /// The number that stands for a shard of `material` in the shade it shows while it
 /// tumbles through `turn`. Smoke has one shade.
@@ -68,6 +68,7 @@ fn look_light(look int) f32
     mix(0.4, 1.5, (look % SHADES) as f32 / (SHADES - 1) as f32)
 
 /// The colour of the shard with this `look` on `map`, whose Mites have a colour of their own.
+// TODO: read it from a list of colours when a constant can hold one of vectors.
 fn shard_colour(look int, map int) Vec3<f32>
     let material = look / SHADES
     let colour = if material == MITE
@@ -87,11 +88,11 @@ fn fallen(seconds f32) f32
 fn charred_on(charred f32, burning f32, step f32) f32
     clamp(charred + burning * CHAR_RATE * step - step / CHAR_SECONDS, 0.0, 1.0)
 
-/// How far the floor at `x`, `y` is from the nearest crack between the slabs that burned sand
+/// How far the floor at `place` is from the nearest crack between the slabs that burned sand
 /// breaks into.
-fn from_crack(x f32, y f32) f32
-    let column = floor(x / SLAB) as int
-    let row = floor(y / SLAB) as int
+fn from_crack(place Vec2<f32>) f32
+    let column = floor(place.x / SLAB) as int
+    let row = floor(place.y / SLAB) as int
     var nearest f32 = SLAB * 3.0
     var second f32 = SLAB * 3.0
     // Each slab has a middle somewhere in its square, and reaches halfway to the next one.
@@ -99,9 +100,8 @@ fn from_crack(x f32, y f32) f32
         let slab_column = column + near % 3 - 1
         let slab_row = row + near / 3 - 1
         let slab = slab_row * 512 + slab_column
-        let middle_x = (slab_column as f32 + chance(slab, 11)) * SLAB
-        let middle_y = (slab_row as f32 + chance(slab, 12)) * SLAB
-        let distance = apart(x, y, middle_x, middle_y)
+        let middle = Vec2(slab_column as f32 + chance(slab, 11), slab_row as f32 + chance(slab, 12)) * SLAB
+        let distance = apart(place, middle)
         second = min(second, max(distance, nearest))
         nearest = min(nearest, distance)
     (second - nearest) * 0.5

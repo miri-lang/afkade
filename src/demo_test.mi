@@ -26,6 +26,4 @@ fn the_demo_flies_with_upgrades()
 @test
 fn the_pilot_points_at_the_screen()
     for second in 0..20
-        let clock = second as f32
-        assert(demo_x(clock) > 0.0 and demo_x(clock) < SCREEN_WIDTH as f32)
-        assert(demo_y(clock) > 0.0 and demo_y(clock) < SCREEN_HEIGHT as f32)
+        assert(is_on_screen(demo_pointer(second as f32), 0.0))

@@ -3,6 +3,7 @@
 
 use system.math
 use system.testing.{assert, assert_eq}
+use local.places
 use local.swarm
 use local.tuning
 
@@ -81,12 +82,8 @@ fn directions_go_all_the_way_around()
 @test
 fn scattered_sparks_stay_within_their_reach()
     for spark in 0..64
-        let x = scattered_x(spark, 64, 50.0)
-        let y = scattered_y(spark, 64, 50.0)
-        assert(sqrt(x * x + y * y) <= 50.0)
+        assert(span(scattered(spark, 64, 50.0)) <= 50.0)
 
 @test
 fn half_of_the_scattered_sparks_fly_past_the_middle()
-    let x = scattered_x(32, 64, 50.0)
-    let y = scattered_y(32, 64, 50.0)
-    assert(sqrt(x * x + y * y) > 25.0)
+    assert(span(scattered(32, 64, 50.0)) > 25.0)

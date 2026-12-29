@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) Viacheslav Shynkarenko
 
+use system.gpu.vector
 use system.math
 use system.testing.{assert, assert_eq}
 use local.arena
@@ -12,22 +13,20 @@ use local.upgrades
 fn every_panel_is_inside_the_screen()
     for number in 0..PANELS
         let panel = panel_of(number)
-        assert(panel.left >= 0.0)
-        assert(panel.top >= 0.0)
-        assert(panel.left + panel.width <= SCREEN_WIDTH as f32 / PIXELS_PER_POINT)
-        assert(panel.top + panel_height(panel) <= SCREEN_HEIGHT as f32 / PIXELS_PER_POINT)
+        let end = (panel.corner + panel_size(panel)) * PIXELS_PER_POINT
+        assert(panel.corner.x >= 0.0 and panel.corner.y >= 0.0)
+        assert(end.x <= SCREEN_WIDTH as f32 and end.y <= SCREEN_HEIGHT as f32)
 
 @test
 fn every_corner_of_a_meter_is_near_the_meters()
     for number in 0..LOGO
         let panel = panel_of(number)
-        let right = panel.left + panel.width
-        let bottom = panel.top + panel_height(panel)
-        assert(near_meters(panel.left, panel.top))
-        assert(near_meters(right, panel.top))
-        assert(near_meters(panel.left, bottom))
-        assert(near_meters(right, bottom))
-    assert(not near_meters(640.0, 360.0))
+        let size = panel_size(panel)
+        assert(near_meters(panel.corner))
+        assert(near_meters(panel.corner + Vec2<f32>(size.x, 0.0)))
+        assert(near_meters(panel.corner + Vec2<f32>(0.0, size.y)))
+        assert(near_meters(panel.corner + size))
+    assert(not near_meters(Vec2(640.0, 360.0)))
 
 @test
 fn there_is_a_place_for_every_plate_a_hull_can_hold()
@@ -37,14 +36,14 @@ fn there_is_a_place_for_every_plate_a_hull_can_hold()
 fn the_tube_the_logo_and_the_middle_card_are_centred()
     for number in [CHARGE_TUBE, LOGO, FRAMES + 1, PICTURES + 1]
         let panel = panel_of(number)
-        assert_eq(panel.left + panel.width * 0.5, SCREEN_WIDTH as f32 / PIXELS_PER_POINT * 0.5)
+        assert_eq(panel.corner.x + panel.width * 0.5, SCREEN_WIDTH as f32 / PIXELS_PER_POINT * 0.5)
 
 @test
 fn the_frame_of_a_card_covers_the_card()
     for card in 0..OFFERS
         let panel = panel_of(FRAMES + card)
-        assert_eq(card_under(panel.left + 1.0, panel.top + 1.0), card)
-        assert(abs(panel_height(panel) - CARD_HEIGHT) < 1.0)
+        assert_eq(card_under(panel.corner + 1.0), card)
+        assert(abs(panel_size(panel).y - CARD_HEIGHT) < 1.0)
 
 @test
 fn a_texel_beside_a_piece_is_its_nearest_one()
@@ -64,8 +63,8 @@ fn an_empty_tube_is_dark()
 fn the_glass_ends_at_the_caps()
     assert_eq(along_glass(GLASS_LEFT), 0.0)
     assert_eq(along_glass(GLASS_RIGHT), 1.0)
-    assert(not in_glass(0.05, 0.5))
-    assert(in_glass(0.5, 0.5))
+    assert(not in_glass(Vec2(0.05, 0.5)))
+    assert(in_glass(Vec2(0.5, 0.5)))
 
 @test
 fn the_light_around_a_card_fades_with_distance()
@@ -74,9 +73,9 @@ fn the_light_around_a_card_fades_with_distance()
 @test
 fn there_is_a_pip_for_each_level()
     for pip in 0..HIGHEST_LEVEL
-        assert_eq(pip_at((pip as f32 - 1.0) * PIP_STRIDE * PIP_SIZE, 0.0, PIP_SIZE), pip)
-    assert_eq(pip_at(2.0 * PIP_STRIDE * PIP_SIZE, 0.0, PIP_SIZE), NO_PIP)
-    assert_eq(pip_at(0.0, PIP_SIZE + 1.0, PIP_SIZE), NO_PIP)
+        assert_eq(pip_at(Vec2((pip as f32 - 1.0) * PIP_STRIDE * PIP_SIZE, 0.0), PIP_SIZE), pip)
+    assert_eq(pip_at(Vec2(2.0 * PIP_STRIDE * PIP_SIZE, 0.0), PIP_SIZE), NO_PIP)
+    assert_eq(pip_at(Vec2(0.0, PIP_SIZE + 1.0), PIP_SIZE), NO_PIP)
 
 @test
 fn the_picture_of_each_upgrade_is_beside_or_below_the_others()
@@ -88,6 +87,6 @@ fn the_picture_of_each_upgrade_is_beside_or_below_the_others()
 @test
 fn the_way_out_of_a_lost_run_is_small()
     let middle = SCREEN_WIDTH as f32 / PIXELS_PER_POINT * 0.5
-    assert(is_quit(middle, QUIT_TOP + 1.0))
-    assert(not is_quit(middle, QUIT_TOP - 1.0))
-    assert(not is_quit(QUIT_LEFT - 1.0, QUIT_TOP + 1.0))
+    assert(is_quit(Vec2(middle, QUIT_TOP + 1.0)))
+    assert(not is_quit(Vec2(middle, QUIT_TOP - 1.0)))
+    assert(not is_quit(Vec2(QUIT_LEFT - 1.0, QUIT_TOP + 1.0)))

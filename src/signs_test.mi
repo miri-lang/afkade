@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) Viacheslav Shynkarenko
 
+use system.gpu.vector
 use system.testing.{assert, assert_eq}
 use local.signs
 use local.tuning
 
 @test
 fn the_middle_of_the_picture_has_no_rim()
-    assert_eq(rim(0.5, 0.5), 0.0)
-    assert_eq(rim(0.3, 0.7), 0.0)
-    assert(rim(1.0, 0.5) > 0.99)
+    assert_eq(rim(Vec2(0.5, 0.5)), 0.0)
+    assert_eq(rim(Vec2(0.3, 0.7)), 0.0)
+    assert(rim(Vec2(1.0, 0.5)) > 0.99)
 
 @test
 fn the_rim_beats_only_in_the_last_seconds()
@@ -22,11 +23,11 @@ fn the_rim_beats_harder_toward_the_end()
 
 @test
 fn the_left_button_of_the_mouse_blinks_and_the_right_one_does_not()
-    assert(mouse_hint(-6.0, -10.0).button)
-    assert(not mouse_hint(6.0, -10.0).button)
+    assert(mouse_hint(Vec2(-6.0, -10.0)).button)
+    assert(not mouse_hint(Vec2(6.0, -10.0)).button)
 
 @test
 fn the_ring_of_a_tap_is_around_the_finger_and_not_on_it()
-    assert(finger_hint(-4.0, -29.0).button)
-    let on_finger = finger_hint(-4.0, -10.0)
+    assert(finger_hint(Vec2(-4.0, -29.0)).button)
+    let on_finger = finger_hint(Vec2(-4.0, -10.0))
     assert(not on_finger.button and on_finger.body < 0.0)

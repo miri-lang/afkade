@@ -4,7 +4,9 @@
 // The rules of a run, as functions of numbers: how many drones a wave has, what
 // a chain is worth, what a finale buys, what the crowd does to the player.
 
+use system.gpu.vector
 use system.math
+use local.places
 use local.tuning
 
 /// How many drones the arena holds at the end of `wave`, counted from 1.
@@ -17,13 +19,11 @@ fn endless(wave int) f32
 
 /// What one drone takes from a plate in `wave`.
 fn drone_harm(wave int) f32
-    let harm f32 = HARM_SHARE[min(max(wave, 1), WAVES) - 1]
-    DAMAGE * (harm + endless(wave) * EXTRA_HARM)
+    DAMAGE * (HARM_SHARE[min(max(wave, 1), WAVES) - 1] + endless(wave) * EXTRA_HARM)
 
 /// How fast the crowd of `wave` gives chase, as a part of its full speed.
 fn crowd_pace(wave int) f32
-    let pace f32 = SPEED_SHARE[min(max(wave, 1), WAVES) - 1]
-    min(MOST_SPEED, pace + endless(wave) * EXTRA_SPEED) as f32
+    min(SPEED_SHARE[min(max(wave, 1), WAVES) - 1] + endless(wave) * EXTRA_SPEED, MOST_SPEED)
 
 /// Whether another coin buys `wave` again after so many `coins`. The endless waves take none.
 fn can_continue(wave int, coins int) bool
@@ -31,7 +31,7 @@ fn can_continue(wave int, coins int) bool
 
 /// Where the clocks of the Darters and the train of `wave` start again, in seconds.
 fn head_start(wave int) f32
-    min(MOST_SOONER, endless(wave) * SOONER) as f32
+    min(endless(wave) * SOONER, MOST_SOONER)
 
 /// How many drones the arena holds `seconds` into `wave`.
 fn wanted_drones(wave int, seconds f32) int
@@ -59,15 +59,20 @@ fn upgrades_won(drones f32) int
 fn charged(charge f32, near f32, step f32) f32
     min(1.0, charge + near * CHARGE_PER_DRONE * step)
 
-/// Speed along one axis for a pointer `offset` away from the player, when it is
-/// `distance` away in all: slower close by, never above `PLAYER_SPEED`.
-fn throttle(offset f32, distance f32) f32
-    offset / max(distance, FULL_THROTTLE) * PLAYER_SPEED
+/// The speed that a pointer asks for when the player is `way` from it: slower close by, never
+/// above `PLAYER_SPEED`.
+fn throttle(way Vec2<f32>) Vec2<f32>
+    way / max(span(way), FULL_THROTTLE) * PLAYER_SPEED
 
 /// `current` moved toward `target` over `step` seconds. A larger `grip` gets
 /// there sooner, and no step goes past the target.
 fn eased(current f32, target f32, grip f32, step f32) f32
     current + (target - current) * min(1.0, grip * step)
+
+/// A `speed` that is `eased` toward another one.
+// TODO: make this and `eased` one function when a generic one can add and multiply its values.
+fn steered(speed Vec2<f32>, aim Vec2<f32>, grip f32, step f32) Vec2<f32>
+    speed + (aim - speed) * min(1.0, grip * step)
 
 /// What is left of `shield` after `harm`. Never below 0.
 fn worn(shield f32, harm f32) f32

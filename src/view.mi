@@ -2,10 +2,12 @@
 // Copyright (c) Viacheslav Shynkarenko
 
 // The tilted view. The game plays on a flat floor. The picture turns that floor by
-// 45 degrees and tilts it away, so things can stand on it. A place in the picture
-// is `across` it and `down` it, in arena units.
+// 45 degrees and tilts it away, so things can stand on it. Places in the picture
+// are in arena units too: x is across it, and y is down it.
 
+use system.gpu.vector
 use system.math
+use local.arena
 
 // The length of both sides of a square whose diagonal is 1.
 const TURN = 0.70710678
@@ -20,34 +22,43 @@ const ROOF = 0
 const WALL_X = 1
 const WALL_Y = 2
 
-/// How far across the picture the floor at `x`, `y` is.
-fn across(x f32, y f32) f32
-    (x - y) * TURN
+/// Where the picture is seen from: the place in it that is in the middle of the screen, and how
+/// many pixels an arena unit is wide.
+struct Camera
+    place Vec2<f32>
+    zoom f32
 
-/// How far down the picture the floor at `x`, `y` is. What is further down
-/// stands in front.
-fn down(x f32, y f32) f32
-    (x + y) * TURN * TILT
+/// Where the floor at `place` is in the picture. What is further down stands in front.
+fn in_picture(place Vec2<f32>) Vec2<f32>
+    Vec2((place.x - place.y) * TURN, (place.x + place.y) * TURN * TILT)
 
-/// The floor's `x` at a place in the picture.
-fn floor_x(across f32, down f32) f32
-    (down / TILT + across) * TURN
+/// The floor at a place in the picture.
+fn floor_at(seen Vec2<f32>) Vec2<f32>
+    Vec2((seen.y / TILT + seen.x) * TURN, (seen.y / TILT - seen.x) * TURN)
 
-/// The floor's `y` at a place in the picture.
-fn floor_y(across f32, down f32) f32
-    (down / TILT - across) * TURN
+/// Where the picture shows what is `height` above the floor that it shows at `seen`.
+fn raised_by(height f32, seen Vec2<f32>) Vec2<f32>
+    Vec2(seen.x, seen.y - height * LIFT)
+
+/// The pixel at which `camera` shows a place in the picture.
+fn on_screen(seen Vec2<f32>, camera Camera) Vec2<f32>
+    (seen - camera.place) * camera.zoom + screen_middle()
+
+/// The place in the picture that `camera` shows at a pixel.
+fn seen_at(pixel Vec2<f32>, camera Camera) Vec2<f32>
+    (pixel - screen_middle()) / camera.zoom + camera.place
 
 /// How far, along x and along y, a point at `height` stands in front of the floor
 /// it hides.
 fn lean(height f32) f32
     height * LIFT / TILT * TURN
 
-/// How high up a box the picture shows, where the floor at `x`, `y` would be. 0
-/// where the box does not hide that floor.
-fn seen_height(x f32, y f32, left f32, right f32, top f32, bottom f32, height f32) f32
+/// How high up a box the picture shows, where the floor at `place` would be. 0 where the box does
+/// not hide that floor. The box reaches from the corner `start` to the corner `end`.
+fn seen_height(place Vec2<f32>, start Vec2<f32>, end Vec2<f32>, height f32) f32
     let slope = lean(1.0)
-    let near = min(min(right - x, bottom - y) / slope, height)
-    let far = max(max(left - x, top - y) / slope, 0.0)
+    let near = min(min(end.x - place.x, end.y - place.y) / slope, height)
+    let far = max(max(start.x - place.x, start.y - place.y) / slope, 0.0)
     near if near > far else 0.0
 
 /// Which face of a box is seen at `seen`, a `seen_height` above 0, where the floor
@@ -57,12 +68,11 @@ fn face(x f32, seen f32, right f32, height f32) int
     if x + lean(seen) > right - 0.01: return WALL_X
     WALL_Y
 
-/// How far below the floor a ray meets the side of a platform that is `right` by
-/// `bottom` wide and `depth` deep, when it would meet the floor at `x`, `y`. 0 if it
-/// does not meet the side.
-fn sunken(x f32, y f32, right f32, bottom f32, depth f32) f32
-    let below = max(x - right, y - bottom) / lean(1.0)
-    let missed = min(x, y) - lean(below) < 0.0
+/// How far below the floor a ray meets the side of a platform `depth` deep, when it would meet the
+/// floor at `place`. 0 if it does not meet the side. The platform reaches from 0, 0 to `end`.
+fn sunken(place Vec2<f32>, end Vec2<f32>, depth f32) f32
+    let below = max(place.x - end.x, place.y - end.y) / lean(1.0)
+    let missed = min(place.x, place.y) - lean(below) < 0.0
     if below <= 0.0 or below >= depth or missed: return 0.0
     below
 

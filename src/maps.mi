@@ -8,8 +8,10 @@
 //   Glass Dunes    huts of sandstone, and banks of mirrors, whose roofs slope to the front
 //   The Undercity  houses, and canals between them. Water carries a spark
 
+use system.gpu.vector
 use system.math
 use local.arena
+use local.places
 use local.tuning
 use local.view
 
@@ -17,6 +19,9 @@ const YARD = 0
 const DUNES = 1
 const UNDERCITY = 2
 const MAPS = 3
+
+// TODO: make each stack, and each lamp, one entry of a list when a constant can hold a list of
+// structs.
 
 // The stacks, one column of these lists for each, those of one map after those of the
 // other. `FIRST_STACK` says where each map begins, and at last where the lists end. Places and sizes are in cells of
@@ -78,60 +83,68 @@ fn outside_span(value f32, start int, cells int) f32
     let half = cells as f32 * CELL_SIZE * 0.5
     abs(value - start as f32 * CELL_SIZE - half) - half
 
-/// How far a point is from the edge of a rectangle, when it is `along` and
-/// `across` outside the spans of its two sides. Below 0 inside.
-fn outside_box(along f32, across f32) f32
-    let corner_x = max(along, 0.0)
-    let corner_y = max(across, 0.0)
-    sqrt(corner_x * corner_x + corner_y * corner_y) + min(max(along, across), 0.0)
+/// The corner of `stack` with the lowest x and y.
+fn stack_start(stack int) Vec2<f32>
+    Vec2(STACK_COLUMN[stack] as f32, STACK_ROW[stack] as f32) * CELL_SIZE
 
-/// How far the floor at `x`, `y` is from a stack. Below 0 under it.
-fn stack_gap(stack int, x f32, y f32) f32
-    let along = outside_span(x, STACK_COLUMN[stack], STACK_COLUMNS[stack])
-    outside_box(along, outside_span(y, STACK_ROW[stack], STACK_ROWS[stack]))
+/// How wide `stack` is along x and along y.
+fn stack_size(stack int) Vec2<f32>
+    Vec2(STACK_COLUMNS[stack] as f32, STACK_ROWS[stack] as f32) * CELL_SIZE
 
-/// Whether a stack of `map` stands on the floor at `x`, `y`.
-fn is_taken(map int, x f32, y f32) bool
+/// How far `place` is outside the span of `stack` along x, and along y. Below 0 inside.
+fn outside_stack(stack int, place Vec2<f32>) Vec2<f32>
+    let across = outside_span(place.x, STACK_COLUMN[stack], STACK_COLUMNS[stack])
+    Vec2(across, outside_span(place.y, STACK_ROW[stack], STACK_ROWS[stack]))
+
+/// How far the floor at `place` is from a stack. Below 0 under it.
+fn stack_gap(stack int, place Vec2<f32>) f32
+    outside_box(outside_stack(stack, place))
+
+/// Whether a stack of `map` stands on the floor at `place`.
+fn is_taken(map int, place Vec2<f32>) bool
     for stack in FIRST_STACK[map]..FIRST_STACK[map + 1]
-        if stack_gap(stack, x, y) < 0.0: return true
+        if stack_gap(stack, place) < 0.0: return true
     false
 
-/// Where along x a body of `radius` at `x`, `y` ends up beside a stack it has run
-/// into. It leaves by the side it is nearest to: x here, or y in `cleared_y`.
-fn cleared_x(stack int, x f32, y f32, radius f32) f32
-    let along = outside_span(x, STACK_COLUMN[stack], STACK_COLUMNS[stack])
-    let across = outside_span(y, STACK_ROW[stack], STACK_ROWS[stack])
-    if along >= radius or across >= radius or along < across: return x
-    x + (radius - along) * side_of(x, STACK_COLUMN[stack], STACK_COLUMNS[stack])
+/// Where a body of `radius` at `place` ends up beside a stack it has run into. It leaves by the
+/// side it is nearest to.
+fn put_beside(stack int, place Vec2<f32>, radius f32) Vec2<f32>
+    let outside = outside_stack(stack, place)
+    if outside.x >= radius or outside.y >= radius: return place
+    if outside.x < outside.y
+        let side = side_of(place.y, STACK_ROW[stack], STACK_ROWS[stack])
+        return Vec2(place.x, place.y + (radius - outside.y) * side)
+    let side = side_of(place.x, STACK_COLUMN[stack], STACK_COLUMNS[stack])
+    Vec2(place.x + (radius - outside.x) * side, place.y)
 
-/// `cleared_x` along y.
-fn cleared_y(stack int, x f32, y f32, radius f32) f32
-    let along = outside_span(x, STACK_COLUMN[stack], STACK_COLUMNS[stack])
-    let across = outside_span(y, STACK_ROW[stack], STACK_ROWS[stack])
-    if along >= radius or across >= radius or along >= across: return y
-    y + (radius - across) * side_of(y, STACK_ROW[stack], STACK_ROWS[stack])
+/// Where a body of `radius` at `place` ends up when no stack of `map` may be in its way.
+fn cleared(map int, place Vec2<f32>, radius f32) Vec2<f32>
+    var clear = place
+    for stack in FIRST_STACK[map]..FIRST_STACK[map + 1]
+        clear = put_beside(stack, clear, radius)
+    clear
 
 /// 1 when `value` is past the middle of a span of `cells` from cell `start`, or -1.
 fn side_of(value f32, start int, cells int) f32
     1.0 if value > (start as f32 + cells as f32 * 0.5) * CELL_SIZE else -1.0
 
-/// Whether a stack may hide a part of the cell around `x`, `y` in the picture.
-fn may_hide(stack int, x f32, y f32) bool
-    let reach = lean(STACK_HEIGHT[stack] as f32)
-    let left = STACK_COLUMN[stack] as f32 * CELL_SIZE - x
-    let top = STACK_ROW[stack] as f32 * CELL_SIZE - y
-    let right = left + STACK_COLUMNS[stack] as f32 * CELL_SIZE
-    let bottom = top + STACK_ROWS[stack] as f32 * CELL_SIZE
-    let first = max(max(left, top), 0.0)
-    let last = min(min(right, bottom), reach)
+/// Whether a stack may hide a part of the cell around `place` in the picture.
+fn may_hide(stack int, place Vec2<f32>) bool
+    let start = stack_start(stack) - place
+    let end = start + stack_size(stack)
+    let first = max(max(start.x, start.y), 0.0)
+    let last = min(min(end.x, end.y), lean(STACK_HEIGHT[stack] as f32))
     first - last < CELL_SIZE * 2.0
 
-/// Whether the shadow of a stack lies on the floor at `x`, `y`.
-fn in_shadow(stack int, x f32, y f32) bool
-    let end = (STACK_COLUMN[stack] + STACK_COLUMNS[stack]) as f32 * CELL_SIZE
-    let past = x - end
-    let inside = outside_span(y, STACK_ROW[stack], STACK_ROWS[stack]) < 0.0
-    inside and past > 0.0 and past < STACK_HEIGHT[stack] as f32 * SHADOW
+/// Whether the shadow of a stack lies on the floor at `place`.
+fn in_shadow(stack int, place Vec2<f32>) bool
+    let past = place.x - stack_start(stack).x - stack_size(stack).x
+    let is_beside = outside_stack(stack, place).y < 0.0
+    is_beside and past > 0.0 and past < STACK_HEIGHT[stack] as f32 * SHADOW
+
+/// Where `lamp` stands.
+fn lamp_place(lamp int) Vec2<f32>
+    cell_middle(LAMP_COLUMN[lamp], LAMP_ROW[lamp])
 
 /// The rail nearest to `y`.
 fn nearest_rail(y f32) f32
@@ -141,20 +154,20 @@ fn nearest_rail(y f32) f32
         if abs(candidate - y) < abs(nearest - y): nearest = candidate
     nearest
 
-/// How far the floor at `x`, `y` is from the water of `canal`. Below 0 over it.
-fn canal_gap(canal int, x f32, y f32) f32
-    abs((y if canal < CANALS_ALONG_X else x) - CANAL_AT[canal]) - CANAL_HALF
+/// How far the floor at `place` is from the water of `canal`. Below 0 over it.
+fn canal_gap(canal int, place Vec2<f32>) f32
+    abs((place.y if canal < CANALS_ALONG_X else place.x) - CANAL_AT[canal]) - CANAL_HALF
 
-/// How far the floor at `x`, `y` is from any water. Below 0 over it.
-fn from_water(x f32, y f32) f32
-    var nearest = canal_gap(0, x, y)
+/// How far the floor at `place` is from any water. Below 0 over it.
+fn from_water(place Vec2<f32>) f32
+    var nearest = canal_gap(0, place)
     for canal in 1..CANALS
-        nearest = min(nearest, canal_gap(canal, x, y))
+        nearest = min(nearest, canal_gap(canal, place))
     nearest
 
-/// The canal nearest to `x`, `y`.
-fn nearest_canal(x f32, y f32) int
+/// The canal nearest to `place`.
+fn nearest_canal(place Vec2<f32>) int
     var nearest = 0
     for canal in 1..CANALS
-        if canal_gap(canal, x, y) < canal_gap(nearest, x, y): nearest = canal
+        if canal_gap(canal, place) < canal_gap(nearest, place): nearest = canal
     nearest

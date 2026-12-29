@@ -15,6 +15,7 @@ use system.gpu.vector
 use system.math
 
 const SHEET_WIDTH = 2048
+// TODO: make each sheet one entry of a list when a constant can hold a list of structs.
 // For each map: the row its sheet starts at, and how high the full size is.
 const SHEET_TOP = [0, 6656, 9984]
 const SHEET_HEIGHT = [3072, 1536, 1536]
@@ -132,27 +133,28 @@ fn level_for(texels f32) int
 
 /// Where a place on the full size of a sheet is in its copy `level`, from the middle of one
 /// texel to the middle of the next.
-fn in_copy(place f32, level int) f32
+fn in_copy(place Vec2<f32>, level int) Vec2<f32>
     place / LEVEL_DIVISOR[level] as f32 - 0.5
 
 // A place in the art lies between four texels, the corners 0 to 3. Mixed by their shares they
 // give a smooth picture.
 
-/// The column of the texel at `corner` of the place `x`.
-fn corner_x(corner int, x f32) int
-    floor(x) as int + corner % 2
+/// The column of the texel at `corner` of `place`.
+fn corner_column(corner int, place Vec2<f32>) int
+    floor(place.x) as int + corner % 2
 
-/// The row of the texel at `corner` of the place `y`.
-fn corner_y(corner int, y f32) int
-    floor(y) as int + corner / 2
+/// The row of the texel at `corner` of `place`.
+fn corner_row(corner int, place Vec2<f32>) int
+    floor(place.y) as int + corner / 2
 
-/// How much the texel at `corner` of the place `x`, `y` counts. The four add up to 1.
-fn corner_share(corner int, x f32, y f32) f32
-    let share_x = 1.0 - abs((corner % 2) as f32 - fract(x))
-    let share_y = 1.0 - abs((corner / 2) as f32 - fract(y))
-    share_x * share_y
+/// How much the texel at `corner` of `place` counts. The four add up to 1.
+fn corner_share(corner int, place Vec2<f32>) f32
+    let across = 1.0 - abs((corner % 2) as f32 - fract(place.x))
+    let down = 1.0 - abs((corner / 2) as f32 - fract(place.y))
+    across * down
 
 // What one step of each channel adds to a texel: red, green, blue, alpha.
+// TODO: shift the bits of a texel instead when there are bit shifts.
 const CHANNEL_STEP [u32; 4] = [1, 256, 65536, 16777216]
 
 /// One channel of a texel in 0..1.
@@ -165,6 +167,8 @@ fn texel_colour(texel u32) Vec3<f32>
 
 // A layer is what lies over a part of the picture: the red, green and blue it adds, and in `w`
 // how much it covers of what is behind it.
+// TODO: take the colour out of a layer as `layer.xyz`, and put it in as one value, when vectors
+// can be cut and joined.
 
 /// A texel as a layer.
 fn texel_layer(texel u32) Vec4<f32>
@@ -181,20 +185,18 @@ fn covered(behind Vec3<f32>, layer Vec4<f32>, light f32) Vec3<f32>
 
 /// The colour of the art at a place, however much it covers.
 fn colour_at(art Array<u32, 2048 * 13312>, sheet int, place Vec2<f32>, level int) Vec3<f32>
-    let x = in_copy(place.x, level)
-    let y = in_copy(place.y, level)
+    let near = in_copy(place, level)
     var colour Vec3<f32> = Vec3(0.0, 0.0, 0.0)
     for corner in 0..4
-        let texel = art[texel_at(sheet, corner_x(corner, x), corner_y(corner, y), level)]
-        colour += texel_colour(texel) * corner_share(corner, x, y)
+        let texel = art[texel_at(sheet, corner_column(corner, near), corner_row(corner, near), level)]
+        colour += texel_colour(texel) * corner_share(corner, near)
     colour
 
 /// The art at a place as a layer.
 fn layer_at(art Array<u32, 2048 * 13312>, sheet int, place Vec2<f32>, level int) Vec4<f32>
-    let x = in_copy(place.x, level)
-    let y = in_copy(place.y, level)
+    let near = in_copy(place, level)
     var layer Vec4<f32> = Vec4(0.0, 0.0, 0.0, 0.0)
     for corner in 0..4
-        let texel = art[texel_at(sheet, corner_x(corner, x), corner_y(corner, y), level)]
-        layer += texel_layer(texel) * corner_share(corner, x, y)
+        let texel = art[texel_at(sheet, corner_column(corner, near), corner_row(corner, near), level)]
+        layer += texel_layer(texel) * corner_share(corner, near)
     layer

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) Viacheslav Shynkarenko
 
-// The arena: its size, the grid that finds neighbours in it, and the camera that
-// looks at it.
+// The arena: its size, the grid that finds neighbours in it, and the screen that shows it.
 
+use system.gpu.vector
 use system.math
 
 const SCREEN_WIDTH = 1920
@@ -22,6 +22,25 @@ const CELL_SIZE = 20.0
 const CELLS_ACROSS = 256
 const CELLS_DOWN = 144
 
+// TODO: make both of these constants when a constant can hold a vector.
+
+/// The middle of the arena.
+fn arena_middle() Vec2<f32>
+    Vec2<f32>(ARENA_WIDTH, ARENA_HEIGHT) * 0.5
+
+/// The middle of the screen, in pixels.
+fn screen_middle() Vec2<f32>
+    Vec2(SCREEN_WIDTH as f32, SCREEN_HEIGHT as f32) * 0.5
+
+/// `place`, or the nearest one that is at least `margin` inside the arena.
+// TODO: clamp the whole vector when `clamp`, `min`, `max`, `abs` and `floor` take one.
+fn kept_inside(place Vec2<f32>, margin f32) Vec2<f32>
+    Vec2(clamp(place.x, margin, ARENA_WIDTH - margin), clamp(place.y, margin, ARENA_HEIGHT - margin))
+
+/// Whether `place` is in the arena.
+fn is_inside(place Vec2<f32>) bool
+    place.x >= 0.0 and place.x <= ARENA_WIDTH and place.y >= 0.0 and place.y <= ARENA_HEIGHT
+
 /// The column of the grid that holds `x`. Outside the arena it is the nearest one.
 fn cell_column(x f32) int
     clamp(floor(x / CELL_SIZE), 0.0, CELLS_ACROSS as f32 - 1.0) as int
@@ -30,17 +49,17 @@ fn cell_column(x f32) int
 fn cell_row(y f32) int
     clamp(floor(y / CELL_SIZE), 0.0, CELLS_DOWN as f32 - 1.0) as int
 
-/// The cell of the grid that holds `x`, `y`.
-fn cell_at(x f32, y f32) int
-    cell_row(y) * CELLS_ACROSS + cell_column(x)
+/// The cell of the grid that holds `place`.
+fn cell_at(place Vec2<f32>) int
+    cell_row(place.y) * CELLS_ACROSS + cell_column(place.x)
 
-/// Where the middle of `cell` is along x.
-fn cell_x(cell int) f32
-    ((cell % CELLS_ACROSS) as f32 + 0.5) * CELL_SIZE
+/// The middle of the cell in this `column` and `row`.
+fn cell_middle(column int, row int) Vec2<f32>
+    Vec2(column as f32 + 0.5, row as f32 + 0.5) * CELL_SIZE
 
-/// Where the middle of `cell` is along y.
-fn cell_y(cell int) f32
-    ((cell / CELLS_ACROSS) as f32 + 0.5) * CELL_SIZE
+/// The middle of `cell`.
+fn middle_of(cell int) Vec2<f32>
+    cell_middle(cell % CELLS_ACROSS, cell / CELLS_ACROSS)
 
 /// The cell to the left of `cell`. The first cell of the grid is its own neighbour.
 fn cell_left(cell int) int
@@ -58,24 +77,11 @@ fn cell_above(cell int) int
 fn cell_below(cell int) int
     min(cell + CELLS_ACROSS, CELLS_ACROSS * CELLS_DOWN - 1)
 
-/// Where the place `x` is on a screen `size` pixels long, seen by a
-/// camera at `camera`.
-fn on_screen(x f32, camera f32, zoom f32, size int) f32
-    (x - camera) * zoom + size as f32 * 0.5
+/// The middle of `pixel`, from the top left corner of the screen.
+fn pixel_middle(pixel int) Vec2<f32>
+    Vec2((pixel % SCREEN_WIDTH) as f32 + 0.5, (pixel / SCREEN_WIDTH) as f32 + 0.5)
 
-/// The place under a pixel: `on_screen` the other way round.
-fn in_arena(pixel f32, camera f32, zoom f32, size int) f32
-    (pixel - size as f32 * 0.5) / zoom + camera
-
-/// Where the middle of `pixel` is, from the left of the screen.
-fn pixel_x(pixel int) f32
-    (pixel % SCREEN_WIDTH) as f32 + 0.5
-
-/// Where the middle of `pixel` is, from the top of the screen.
-fn pixel_y(pixel int) f32
-    (pixel / SCREEN_WIDTH) as f32 + 0.5
-
-/// Whether the place `x`, `y` is on the screen, or no more than `margin` pixels beside it.
-fn is_on_screen(x f32, y f32, margin f32) bool
-    let inside_x = x > -margin and x < SCREEN_WIDTH as f32 + margin
-    inside_x and y > -margin and y < SCREEN_HEIGHT as f32 + margin
+/// Whether `place` is on the screen, or no more than `margin` pixels beside it.
+fn is_on_screen(place Vec2<f32>, margin f32) bool
+    let is_across = place.x > -margin and place.x < SCREEN_WIDTH as f32 + margin
+    is_across and place.y > -margin and place.y < SCREEN_HEIGHT as f32 + margin

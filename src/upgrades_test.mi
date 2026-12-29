@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) Viacheslav Shynkarenko
 
+use system.gpu.vector
 use system.testing.{assert, assert_eq}
 use local.tuning
 use local.upgrades
@@ -78,14 +79,14 @@ fn cards_are_offered_while_there_is_one_for_each()
 fn a_pointer_on_a_card_finds_it()
     for card in 0..OFFERS
         let middle = CARDS_LEFT + card as f32 * CARD_STRIDE + CARD_WIDTH * 0.5
-        assert_eq(card_under(middle, CARD_TOP + 1.0), card)
+        assert_eq(card_under(Vec2(middle, CARD_TOP + 1.0)), card)
 
 @test
 fn a_pointer_beside_the_cards_finds_none()
-    assert_eq(card_under(CARDS_LEFT - 1.0, CARD_TOP + 1.0), NO_CARD)
-    assert_eq(card_under(CARDS_LEFT + CARD_WIDTH + 1.0, CARD_TOP + 1.0), NO_CARD)
-    assert_eq(card_under(CARDS_LEFT + 3.0 * CARD_STRIDE + 1.0, CARD_TOP + 1.0), NO_CARD)
-    assert_eq(card_under(CARDS_LEFT + 1.0, CARD_TOP - 1.0), NO_CARD)
+    assert_eq(card_under(Vec2(CARDS_LEFT - 1.0, CARD_TOP + 1.0)), NO_CARD)
+    assert_eq(card_under(Vec2(CARDS_LEFT + CARD_WIDTH + 1.0, CARD_TOP + 1.0)), NO_CARD)
+    assert_eq(card_under(Vec2(CARDS_LEFT + 3.0 * CARD_STRIDE + 1.0, CARD_TOP + 1.0)), NO_CARD)
+    assert_eq(card_under(Vec2(CARDS_LEFT + 1.0, CARD_TOP - 1.0)), NO_CARD)
 
 @test
 fn long_arc_lets_a_spark_jump_further()
@@ -125,5 +126,5 @@ fn a_mine_is_as_strong_as_the_discharge_that_left_it()
 
 @test
 fn the_left_edge_of_a_card_belongs_to_it()
-    assert_eq(card_under(card_left(1), CARD_TOP), 1)
-    assert_eq(card_under(card_left(1) - 1.0, CARD_TOP), NO_CARD)
+    assert_eq(card_under(card_corner(1)), 1)
+    assert_eq(card_under(card_corner(1) - Vec2<f32>(1.0, 0.0)), NO_CARD)

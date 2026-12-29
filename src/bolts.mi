@@ -8,7 +8,9 @@
 // After enough jumps a few of them end an arc there: it is drawn from the root to
 // them, and they are the root of what comes after.
 
+use system.gpu.vector
 use system.math
+use local.places
 use local.swarm
 use local.tuning
 
@@ -49,12 +51,14 @@ fn bolt_bend(who int, share f32, crackle int) f32
         kinks *= 2
     bend * min(1.0, min(share, 1.0 - share) * 6.0)
 
-/// The straight line of a bolt: where it starts, and how far it goes along both axes.
+/// The straight line of a bolt: where it starts, and the way from there to its end.
 struct Bolt
-    x f32
-    y f32
-    along_x f32
-    along_y f32
+    start Vec2<f32>
+    along Vec2<f32>
+
+/// The place at `share` of the way along `bolt`, where it lies beside its line by `bend`.
+fn bolt_place(bolt Bolt, share f32, bend f32) Vec2<f32>
+    bolt.start + bolt.along * share + beside(bolt.along) * bend
 
 /// One of the twigs of `bolt`. It leaves the bolt somewhere on its way, to one side, and points
 /// back, away from the edge of the chain. `who` and `crackle` are those of the bolt's
@@ -62,14 +66,10 @@ struct Bolt
 fn twig_of(bolt Bolt, who int, twig int, crackle int) Bolt
     let chances = who + twig
     let share = mix(0.1, 0.9, chance(chances, 1))
-    let bend = bolt_bend(who, share, crackle)
     let turn = mix(0.4, 1.2, chance(chances, 2)) * (1.0 if chance(chances, 3) < 0.5 else -1.0)
     let length = mix(0.25, 0.6, chance(chances, 4))
-    let x = bolt.x + bolt.along_x * share - bolt.along_y * bend
-    let y = bolt.y + bolt.along_y * share + bolt.along_x * bend
-    let along_x = (bolt.along_y * sin(turn) - bolt.along_x * cos(turn)) * length
-    let along_y = -(bolt.along_y * cos(turn) + bolt.along_x * sin(turn)) * length
-    Bolt(x: x, y: y, along_x: along_x, along_y: along_y)
+    let back = -(bolt.along * cos(turn) + beside(bolt.along) * sin(turn))
+    Bolt(start: bolt_place(bolt, share, bolt_bend(who, share, crackle)), along: back * length)
 
 /// How bright a bolt is, `age` seconds after it struck: steady at first, then it
 /// dies away.

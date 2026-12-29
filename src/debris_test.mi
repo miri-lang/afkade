@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) Viacheslav Shynkarenko
 
+use system.gpu.vector
 use system.math
 use system.testing.{assert, assert_eq}
 use local.maps
@@ -52,9 +53,9 @@ fn a_shard_is_hot_when_it_breaks_off_and_smoke_never_is()
 
 @test
 fn a_turned_shard_covers_other_points()
-    assert(in_shard(4.0, 0.0, 10.0, 0.3, 0.0))
-    assert(not in_shard(0.0, 4.0, 10.0, 0.3, 0.0))
-    assert(in_shard(0.0, 4.0, 10.0, 0.3, PI as f32 * 0.5))
+    assert(in_shard(Vec2(4.0, 0.0), 10.0, 0.3, 0.0))
+    assert(not in_shard(Vec2(0.0, 4.0), 10.0, 0.3, 0.0))
+    assert(in_shard(Vec2(0.0, 4.0), 10.0, 0.3, PI as f32 * 0.5))
 
 @test
 fn a_look_keeps_its_material()
@@ -101,7 +102,7 @@ fn a_crack_glows_brighter_than_the_slabs_beside_it()
 @test
 fn no_spot_is_further_from_a_crack_than_a_slab_is_wide()
     for spot in 0..200
-        let gap = from_crack(chance(spot, 1) * 900.0, chance(spot, 2) * 900.0)
+        let gap = from_crack(Vec2(chance(spot, 1), chance(spot, 2)) * 900.0)
         assert(gap >= 0.0 and gap < SLAB * 1.5)
 
 @test

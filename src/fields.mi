@@ -6,11 +6,15 @@
 // like the tally or the arcs: a name here says which place is which. How many places each of
 // these takes is in `lumbolt`, beside the buffers.
 //
-// TODO: make the run a type too when a buffer holds one of more than 32 numbers.
+// TODO: make the run a type too when a buffer holds one of more than 32 numbers, with a place, a
+// `bool` or an enum for a field where it is one. Then `run_b[PLAYER_X]` is `run.player.x`, and
+// `flag`, `is_set`, `place_in`, `camera_in` and the names of the fields can go.
 
+use system.collections.array
 use system.gpu.vector
 use system.math
 use local.arena
+use local.view
 
 /// A yes or no as a buffer holds it: 1 for yes, 0 for no.
 fn flag(value bool) f32
@@ -19,6 +23,15 @@ fn flag(value bool) f32
 /// Whether a field that `flag` wrote says yes.
 fn is_set(field f32) bool
     field > 0.5
+
+/// The place, speed or way in `run` that has its x in `field`. Its y is in the next one.
+// TODO: give the size of the buffer its name when a parameter can be sized by a constant.
+fn place_in(run Array<f32, 94>, field int) Vec2<f32>
+    Vec2(run[field], run[field + 1])
+
+/// The camera of `run`.
+fn camera_in(run Array<f32, 94>) Camera
+    Camera(place: place_in(run, CAMERA_X), zoom: run[ZOOM])
 
 // The fields of `run`.
 
@@ -168,7 +181,9 @@ const POINTED = 92
 const PROMPT = 93
 const WITH_MOUSE = 1.0
 const WITH_FINGER = 2.0
+
 // The values of `PHASE`.
+// TODO: make the phases an enum when a buffer can hold one.
 const WAITING = 0.0
 const FLYING = 1.0
 const FINALE = 2.0
@@ -178,16 +193,13 @@ const CHOOSING = 4.0
 /// One drone: its place and speed, and `burn`, the seconds since it was lit: 0 before that, and
 /// `GONE` for a place in the swarm that is empty. Then the root of its bolt, and the jumps from
 /// there: 0 where an arc ends. Before it is lit a Brute keeps the seconds since its shell cracked
-/// in `root_x`.
+/// in `root.x`.
 struct Drone
-    x f32
-    y f32
-    vx f32
-    vy f32
+    place Vec2<f32>
+    speed Vec2<f32>
     burn f32
-    root_x f32
-    root_y f32
     jumps i32
+    root Vec2<f32>
 
 const GONE = -1.0
 const JUST_LIT = 0.0001
@@ -199,6 +211,8 @@ struct Ground
     height f32
 
 /// The upgrades on the three cards, and the card under the pointer.
+// TODO: make the cards here, and the kinds in `Broken`, a list when a struct in a buffer can hold
+// one.
 struct Offer
     first f32
     second f32
@@ -270,6 +284,9 @@ const BEYOND = -10000.0
 
 // `hiding` holds the numbers of up to five stacks as digits, counted from 1 on each map.
 const STACK_DIGIT = 64
+
+// TODO: make an arc and a wreck a type each when a thread may write without an atomic to a place
+// that it drew from a counter.
 
 // An arc of lightning: both ends in the picture, and when it struck.
 const TAIL_X = 0

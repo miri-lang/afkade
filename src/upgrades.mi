@@ -4,6 +4,7 @@
 // The upgrades: which there are, how the ones a player has are kept in one
 // number, which three are offered, and what a level of each one does.
 
+use system.gpu.vector
 use system.math
 use local.tuning
 
@@ -24,6 +25,7 @@ const HIGHEST_LEVEL = 3
 
 // Levels are the digits of a number in this base, one digit for each upgrade: what a level of
 // each one adds to the number is in `LEVEL_PLACE`.
+// TODO: give each upgrade two bits of the number when there are bit shifts.
 const LEVEL_BASE = 4
 const LEVEL_PLACE = [1, 4, 16, 64, 256, 1024, 4096, 16384]
 
@@ -74,15 +76,15 @@ fn can_offer(levels int) bool
         if level(levels, upgrade) < HIGHEST_LEVEL: open += 1
     open >= OFFERS
 
-/// The left edge of `card`.
-fn card_left(card int) f32
-    CARDS_LEFT + card as f32 * CARD_STRIDE
+/// The top left corner of `card`.
+fn card_corner(card int) Vec2<f32>
+    Vec2(CARDS_LEFT + card as f32 * CARD_STRIDE, CARD_TOP)
 
 /// The card at a point of the screen, or `NO_CARD`.
-fn card_under(x f32, y f32) int
-    let card = floor((x - CARDS_LEFT) / CARD_STRIDE)
-    let inside = x - CARDS_LEFT - card * CARD_STRIDE < CARD_WIDTH
-    if y < CARD_TOP or y >= CARD_TOP + CARD_HEIGHT: return NO_CARD
+fn card_under(point Vec2<f32>) int
+    let card = floor((point.x - CARDS_LEFT) / CARD_STRIDE)
+    let inside = point.x - CARDS_LEFT - card * CARD_STRIDE < CARD_WIDTH
+    if point.y < CARD_TOP or point.y >= CARD_TOP + CARD_HEIGHT: return NO_CARD
     if card < 0.0 or card >= OFFERS as f32 or not inside: return NO_CARD
     card as int
 

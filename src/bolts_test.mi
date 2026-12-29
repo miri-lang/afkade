@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) Viacheslav Shynkarenko
 
+use system.gpu.vector
 use system.math
 use system.testing.{assert, assert_eq}
 use local.bolts
-use local.threats
+use local.places
 use local.tuning
 
 @test
@@ -57,8 +58,8 @@ fn a_flame_flares_up_and_burns_down()
 
 @test
 fn a_twig_is_shorter_than_its_bolt_and_starts_beside_it()
-    let bolt = Bolt(x: 0.0, y: 0.0, along_x: 100.0, along_y: 0.0)
+    let bolt = Bolt(start: Vec2<f32>(0.0, 0.0), along: Vec2<f32>(100.0, 0.0))
     for who in 0..50
         let twig = twig_of(bolt, who * 9, 1, 0)
-        assert(twig.x > 0.0 and twig.x < 100.0)
-        assert(apart(0.0, 0.0, twig.along_x, twig.along_y) < 61.0)
+        assert(twig.start.x > 0.0 and twig.start.x < 100.0)
+        assert(span(twig.along) < 61.0)

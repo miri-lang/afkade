@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) Viacheslav Shynkarenko
 
-use system.math
+use system.gpu.vector
 use system.testing.{assert, assert_eq}
 use local.arena
 use local.upgrades
@@ -22,21 +22,12 @@ fn positions_on_the_far_edge_stay_in_the_grid()
     assert_eq(cell_column(-5.0), 0)
 
 @test
-fn the_camera_position_is_the_middle_of_the_screen()
-    assert_eq(on_screen(700.0, 700.0, 0.5, SCREEN_WIDTH), SCREEN_WIDTH as f32 * 0.5)
-
-@test
-fn a_pixel_leads_back_to_the_position_drawn_there()
-    let pixel = on_screen(900.0, 700.0, 0.25, SCREEN_HEIGHT)
-    assert(abs(in_arena(pixel, 700.0, 0.25, SCREEN_HEIGHT) - 900.0) < 0.01)
-
-@test
 fn the_neighbours_of_a_cell_are_one_step_away()
-    let cell = cell_at(1000.0, 1000.0)
-    assert_eq(cell_left(cell), cell_at(1000.0 - CELL_SIZE, 1000.0))
-    assert_eq(cell_right(cell), cell_at(1000.0 + CELL_SIZE, 1000.0))
-    assert_eq(cell_above(cell), cell_at(1000.0, 1000.0 - CELL_SIZE))
-    assert_eq(cell_below(cell), cell_at(1000.0, 1000.0 + CELL_SIZE))
+    let cell = cell_at(Vec2(1000.0, 1000.0))
+    assert_eq(cell_left(cell), cell_at(Vec2(1000.0 - CELL_SIZE, 1000.0)))
+    assert_eq(cell_right(cell), cell_at(Vec2(1000.0 + CELL_SIZE, 1000.0)))
+    assert_eq(cell_above(cell), cell_at(Vec2(1000.0, 1000.0 - CELL_SIZE)))
+    assert_eq(cell_below(cell), cell_at(Vec2(1000.0, 1000.0 + CELL_SIZE)))
 
 @test
 fn no_neighbour_is_outside_the_grid()
@@ -49,10 +40,27 @@ fn no_neighbour_is_outside_the_grid()
 @test
 fn the_middle_of_a_cell_is_in_that_cell()
     let cell = 3 * CELLS_ACROSS + 7
-    assert_eq(cell_at(cell_x(cell), cell_y(cell)), cell)
+    assert_eq(cell_at(middle_of(cell)), cell)
 
 @test
 fn a_place_beside_the_screen_counts_up_to_the_margin()
-    assert(is_on_screen(-5.0, 100.0, 10.0))
-    assert(not is_on_screen(-15.0, 100.0, 10.0))
-    assert(not is_on_screen(100.0, SCREEN_HEIGHT as f32 + 15.0, 10.0))
+    assert(is_on_screen(Vec2(-5.0, 100.0), 10.0))
+    assert(not is_on_screen(Vec2(-15.0, 100.0), 10.0))
+    assert(not is_on_screen(Vec2(100.0, SCREEN_HEIGHT as f32 + 15.0), 10.0))
+
+@test
+fn what_is_kept_inside_leaves_only_by_the_margin()
+    let corner = kept_inside(Vec2(-50.0, ARENA_HEIGHT + 50.0), 9.0)
+    assert_eq(corner.x, 9.0)
+    assert_eq(corner.y, ARENA_HEIGHT - 9.0)
+    let middle = kept_inside(arena_middle(), 9.0)
+    assert_eq(middle.x, ARENA_WIDTH * 0.5)
+    assert_eq(middle.y, ARENA_HEIGHT * 0.5)
+
+@test
+fn a_place_past_any_edge_is_not_inside()
+    assert(is_inside(arena_middle()))
+    assert(not is_inside(Vec2(-1.0, 100.0)))
+    assert(not is_inside(Vec2(ARENA_WIDTH + 1.0, 100.0)))
+    assert(not is_inside(Vec2(100.0, -1.0)))
+    assert(not is_inside(Vec2(100.0, ARENA_HEIGHT + 1.0)))

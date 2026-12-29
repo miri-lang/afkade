@@ -15,6 +15,7 @@ use system.math
 use local.art
 use local.tuning
 
+// TODO: make the kinds an enum when an enum can be a number: a kind numbers the tables of `tuning`.
 const MITE = 0
 const DARTER = 1
 const CELL = 2
@@ -43,6 +44,8 @@ fn drawn_size(kind int, burning f32, zoom f32) f32
     let size = KIND_SIZE[kind] * zoom
     if burning > 0.0: return max(2.0, size * FLAME_SCALE)
     max(2.0, size)
+
+// TODO: choose with `match` in these three when an arm can name a constant.
 
 /// How fast a drone of `kind` flies, as a part of a Mite's speed.
 fn kind_pace(kind int) f32
