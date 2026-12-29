@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) Viacheslav Shynkarenko
 
-// The music of a run: one song after another for as long as it lasts. The next one
-// comes in while the last bar of the one before it fades.
+// The music of a run: one song after another for as long as it lasts. A song fades out, and
+// the next one fades in from its last bar on. They are not in the same tempo, so they overlap
+// only while both are quiet.
 //
 // The songs are not in this repository, because their licence does not allow it. `make build AUDIO=folder` adds a folder that
 // has them, with a `songs.json` that says for each one:
@@ -18,8 +19,8 @@ import { channel } from "./sound.js";
 const LEVEL = 1.2;
 const HUSHED = 0.3;
 const HUSH_SECONDS = 0.4;
-const FADE_IN_SECONDS = 0.5;
-const FADE_OUT_SECONDS = 3;
+const FADE_IN_SECONDS = 5;
+const FADE_OUT_SECONDS = 6;
 
 const list = fetch("audio/songs.json").then((answer) => answer.json()).catch(() => []);
 let next = 0;
