@@ -108,7 +108,7 @@ if (process.argv[3]) writeFileSync(process.argv[3], png(width, height, picture))
 await until(PHASE.choosing, "the finale did not lead to a choice", () => {});
 const { score, longest, biggest, picks } = stage.board;
 check(jumped > JUMPED, `the sparks went on to only ${jumped} drones`);
-check(stage.board.mites > JUMPED, `only ${stage.board.mites} Mites were seen to break`);
+check(stage.board["broken.mites"] > JUMPED, `only ${stage.board["broken.mites"]} Mites were seen to break`);
 check(score >= longest, `a chain of ${longest} scored only ${score}`);
 check(biggest > 0 && picks >= 1, `a finale of ${biggest} bought ${picks} upgrades`);
 

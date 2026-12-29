@@ -24,8 +24,8 @@ fn a_train_that_has_not_come_hides_nothing()
 
 @test
 fn a_roof_is_brighter_than_both_walls()
-    assert(face_light(ROOF) > face_light(WALL_Y))
-    assert(face_light(WALL_Y) > face_light(WALL_X))
+    assert(FACE_LIGHT[ROOF] > FACE_LIGHT[WALL_Y])
+    assert(FACE_LIGHT[WALL_Y] > FACE_LIGHT[WALL_X])
 
 @test
 fn the_art_of_the_floor_lies_in_its_sections()

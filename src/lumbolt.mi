@@ -147,6 +147,8 @@ gpu var bodies = Array<Atomic<i32>, PIXELS>()
 gpu var embers = Array<Atomic<i32>, PIXELS>()
 gpu var tiles = Array<Atomic<i32>, TILES>()
 // The last arcs of lightning, and the last things that broke.
+// TODO: write an arc, and a wreck, in one function each when one that a kernel calls may write
+// to a buffer.
 gpu var arcs = Array<Atomic<i32>, ARCS * ARC_FIELDS>()
 gpu var wrecks = Array<Atomic<i32>, WRECKS * WRECK_FIELDS>()
 
@@ -493,7 +495,7 @@ gpu frame
             run_b[STARTING] = 1.0
             run_b[OPENING] = 1.0
             run_b[WAVE] = 0.0
-            run_b[LEVELS] = raised(0, ship_upgrade(run_b[SHIP] as int)) as f32
+            run_b[LEVELS] = raised(0, SHIP_UPGRADE[run_b[SHIP] as int]) as f32
             run_b[PLATES] = ARMOUR
             run_b[COINS] = 1.0
             run_b[CHAIN] = 0.0
@@ -680,20 +682,20 @@ gpu frame
         board[i].alive = atomic_exchange(tally, ALIVE, 0 as i32) as f32
         board[i].wave = run_b[WAVE]
         board[i].picks = run_b[PICKS]
-        board[i].first = offered(levels, 0, draw) as f32
-        board[i].second = offered(levels, 1, draw) as f32
-        board[i].third = offered(levels, 2, draw) as f32
-        board[i].card = card_under(pointer_x, pointer_y) as f32
+        board[i].offer.first = offered(levels, 0, draw) as f32
+        board[i].offer.second = offered(levels, 1, draw) as f32
+        board[i].offer.third = offered(levels, 2, draw) as f32
+        board[i].offer.card = card_under(pointer_x, pointer_y) as f32
         board[i].levels = 0.0 if demo else levels as f32
         board[i].biggest = run_b[BIGGEST]
         board[i].ship = run_b[POINTED]
         board[i].danger = flag((train_comes or beam_comes or surge_comes) and not demo)
         board[i].fired = run_b[FIRED]
-        board[i].mites = tally[BROKEN + MITE] as f32
-        board[i].darters = tally[BROKEN + DARTER] as f32
-        board[i].cells = tally[BROKEN + CELL] as f32
-        board[i].insulators = tally[BROKEN + INSULATOR] as f32
-        board[i].brutes = tally[BROKEN + BRUTE] as f32
+        board[i].broken.mites = tally[BROKEN + MITE] as f32
+        board[i].broken.darters = tally[BROKEN + DARTER] as f32
+        board[i].broken.cells = tally[BROKEN + CELL] as f32
+        board[i].broken.insulators = tally[BROKEN + INSULATOR] as f32
+        board[i].broken.brutes = tally[BROKEN + BRUTE] as f32
         board[i].map = run_b[MAP]
         board[i].coins = run_b[COINS]
         board[i].count = run_b[COUNT]
@@ -1069,7 +1071,7 @@ gpu frame
         if on_floor and from_edge < 0.0
             ground[pixel].height = BEYOND
         else
-            var light = face_light(side)
+            var light f32 = FACE_LIGHT[side]
             let wet = map == UNDERCITY and on_floor and shows_water(x, y)
             let copy = level_for(TEXELS_PER_UNIT / zoom)
             var place = if on_floor
@@ -1140,7 +1142,7 @@ gpu frame
                 art_x = along / PLATFORM_LENGTH * PLATFORM_TEXELS as f32
                 art_y = sunk / PLATFORM_DEPTH * PLATFORM_ROWS as f32
                 copy = level_for(PLATFORM_TEXELS as f32 / PLATFORM_LENGTH / zoom)
-                light = face_light(WALL_X if on_wall_x else WALL_Y) * PLATFORM_LIGHT
+                light = FACE_LIGHT[WALL_X if on_wall_x else WALL_Y] * PLATFORM_LIGHT
             let texel_x = in_copy(art_x, copy)
             let texel_y = in_copy(art_y, copy)
             var colour = Vec3(0.0, 0.0, 0.0)
@@ -1206,7 +1208,7 @@ gpu frame
                     else if abs(dx) < size * 0.5 and abs(dy) < size * 0.5
                         let art_x = ((dx / size + 0.5) * DRONE_TEXELS as f32) as int + kind_art_x(kind)
                         let art_y = ((dy / size + 0.5) * DRONE_TEXELS as f32) as int + DRONE_ART_Y[map]
-                        let divisor = level_divisor(copy)
+                        let divisor = LEVEL_DIVISOR[copy]
                         let texel = art[texel_at(map, art_x / divisor, art_y / divisor, copy)]
                         if channel(texel, 3) > 0.4: atomic_max(bodies, pixel, body)
 
@@ -1469,7 +1471,7 @@ gpu frame
         else if bodies[pixel] > 0
             let drone = drone_b[number]
             let kind = kind_of(number, run_b[WAVE] as int)
-            let size = kind_size(kind)
+            let size = KIND_SIZE[kind]
             let depth = down(drone.x, drone.y)
             // At a wall it stands in front of it with its whole width.
             if is_clear(high, below, depth + size * 0.35)
@@ -1760,28 +1762,29 @@ gpu frame
             if choosing
                 first_panel = PICTURES
                 end_panel = PANELS
-            for panel in first_panel..end_panel
-                var piece = panel_piece(panel)
-                if piece == FRAME and panel - FRAMES == pointed_card: piece = GOLD_FRAME
-                var u = (x - panel_left(panel)) / panel_width(panel)
-                var v = (y - panel_top(panel)) / panel_height(panel)
-                if is_turned(panel)
+            for number in first_panel..end_panel
+                let panel = panel_of(number)
+                var piece = panel.piece
+                if piece == FRAME and number - FRAMES == pointed_card: piece = GOLD_FRAME
+                var u = (x - panel.left) / panel.width
+                var v = (y - panel.top) / panel_height(panel)
+                if is_turned(number)
                     u = 1.0 - u
                     v = 1.0 - v
-                let is_empty = panel == CHAIN_INK and (run_b[CHAIN] == 0.0 or phase == FINALE)
+                let is_empty = number == CHAIN_INK and (run_b[CHAIN] == 0.0 or phase == FINALE)
                 if u > 0.0 and u < 1.0 and v > 0.0 and v < 1.0 and not is_empty
                     // A plate wears down from its top. One that was just lost glows.
                     var glare = 0.0
                     if piece == PLATE
-                        let plate = (panel - PLATE_ICONS) as f32
+                        let plate = (number - PLATE_ICONS) as f32
                         if plate == ceil(run_b[PLATES]) and run_b[HURT] > SCRATCH: glare = run_b[HURT]
                         if plate + 1.0 - v >= run_b[PLATES]: piece = BROKEN_PLATE
                     // The ships and the pictures of the upgrades stand side by side in the art.
                     var beside = picture_offset(upgrade) if piece == PICTURE else 0
                     var light = 1.0
                     if piece == SHIP_ART
-                        beside = (panel - SHIP_ROW) * SHIP_TEXELS
-                        if panel - SHIP_ROW != pointed_ship: light = 0.6
+                        beside = (number - SHIP_ROW) * SHIP_TEXELS
+                        if number - SHIP_ROW != pointed_ship: light = 0.6
                     let texel_x = u * PIECE_WIDTH[piece] as f32 - 0.5
                     let texel_y = v * PIECE_HEIGHT[piece] as f32 - 0.5
                     var layer = Vec4(0.0, 0.0, 0.0, 0.0)
@@ -1793,17 +1796,17 @@ gpu frame
 
             // The lightning in the tube is the charge.
             if metered
-                let width = panel_width(CHARGE_TUBE)
-                let height = panel_height(CHARGE_TUBE)
-                let u = (x - panel_left(CHARGE_TUBE)) / width
-                let v = (y - panel_top(CHARGE_TUBE)) / height
+                let tube = panel_of(CHARGE_TUBE)
+                let height = panel_height(tube)
+                let u = (x - tube.left) / tube.width
+                let v = (y - tube.top) / height
                 let filled = run_b[CHARGE]
                 if in_glass(u, v)
                     let light = tube_light(along_glass(u), v, filled, CHARGE_TUBE * 8, crackle)
                     colour += Vec3(1.0, 0.68, 0.2) * light
                 if filled >= 1.0
-                    let from_middle_y = y - panel_top(CHARGE_TUBE) - height * 0.5
-                    let away = from_box(x - 640.0, from_middle_y, width * 0.38, height * 0.36, 5.0)
+                    let from_middle_y = y - tube.top - height * 0.5
+                    let away = from_box(x - 640.0, from_middle_y, tube.width * 0.38, height * 0.36, 5.0)
                     let beat = 0.6 + 0.4 * cos(run_b[TIME] * 12.0)
                     if away > 0.0: colour += Vec3(1.0, 0.68, 0.2) * exp(away * -0.12) * beat * 0.7
 

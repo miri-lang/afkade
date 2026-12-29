@@ -31,29 +31,24 @@ const GLINT_Y = 0.3
 /// as the wave lasts.
 fn kind_of(who int, wave int) int
     if who < DARTERS: return DARTER
-    match who % LOTS
-        lot if lot < CELL_LOTS and wave >= CELLS_FROM: CELL
-        lot if lot >= CELL_LOTS and lot < CELL_LOTS + INSULATOR_LOTS and wave >= INSULATORS_FROM: INSULATOR
-        lot if lot == LOTS - 1 and wave >= BRUTES_FROM: BRUTE
-        _: MITE
-
-/// How wide a drone of `kind` is drawn.
-fn kind_size(kind int) f32
-    KIND_SIZE[kind]
+    let lot = who % LOTS
+    if lot < CELL_LOTS and wave >= CELLS_FROM: return CELL
+    if lot >= CELL_LOTS and lot < CELL_LOTS + INSULATOR_LOTS and wave >= INSULATORS_FROM: return INSULATOR
+    if lot == LOTS - 1 and wave >= BRUTES_FROM: return BRUTE
+    MITE
 
 /// How many pixels wide a drone of `kind` is drawn, `burning` seconds after it was lit:
 /// a burning one as a flame, and none smaller than 2.
 fn drawn_size(kind int, burning f32, zoom f32) f32
-    let size = kind_size(kind) * zoom
+    let size = KIND_SIZE[kind] * zoom
     if burning > 0.0: return max(2.0, size * FLAME_SCALE)
     max(2.0, size)
 
 /// How fast a drone of `kind` flies, as a part of a Mite's speed.
 fn kind_pace(kind int) f32
-    match kind
-        _ if kind == INSULATOR: 0.6
-        _ if kind == BRUTE: 0.75
-        _: 1.0
+    if kind == INSULATOR: return 0.6
+    if kind == BRUTE: return 0.75
+    1.0
 
 /// How many Mites a drone of `kind` counts for in a chain.
 fn kind_worth(kind int) int
@@ -62,10 +57,9 @@ fn kind_worth(kind int) int
 
 /// How many Mites a drone of `kind` hits the hull like.
 fn kind_weight(kind int) int
-    match kind
-        _ if kind == DARTER: DART_WEIGHT
-        _ if kind == BRUTE: BRUTE_WEIGHT
-        _: 1
+    if kind == DARTER: return DART_WEIGHT
+    if kind == BRUTE: return BRUTE_WEIGHT
+    1
 
 /// How much further than two Mites two drones keep apart.
 fn kind_room(kind int, other int) f32

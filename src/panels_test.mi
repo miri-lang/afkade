@@ -8,26 +8,24 @@ use local.art
 use local.panels
 use local.upgrades
 
-fn height(panel int) f32
-    let piece = panel_piece(panel)
-    panel_width(panel) * PIECE_HEIGHT[piece] as f32 / PIECE_WIDTH[piece] as f32
-
 @test
 fn every_panel_is_inside_the_screen()
-    for panel in 0..PANELS
-        assert(panel_left(panel) >= 0.0)
-        assert(panel_top(panel) >= 0.0)
-        assert(panel_left(panel) + panel_width(panel) <= SCREEN_WIDTH as f32 / PIXELS_PER_POINT)
-        assert(panel_top(panel) + height(panel) <= SCREEN_HEIGHT as f32 / PIXELS_PER_POINT)
+    for number in 0..PANELS
+        let panel = panel_of(number)
+        assert(panel.left >= 0.0)
+        assert(panel.top >= 0.0)
+        assert(panel.left + panel.width <= SCREEN_WIDTH as f32 / PIXELS_PER_POINT)
+        assert(panel.top + panel_height(panel) <= SCREEN_HEIGHT as f32 / PIXELS_PER_POINT)
 
 @test
 fn every_corner_of_a_meter_is_near_the_meters()
-    for panel in 0..LOGO
-        let right = panel_left(panel) + panel_width(panel)
-        let bottom = panel_top(panel) + height(panel)
-        assert(near_meters(panel_left(panel), panel_top(panel)))
-        assert(near_meters(right, panel_top(panel)))
-        assert(near_meters(panel_left(panel), bottom))
+    for number in 0..LOGO
+        let panel = panel_of(number)
+        let right = panel.left + panel.width
+        let bottom = panel.top + panel_height(panel)
+        assert(near_meters(panel.left, panel.top))
+        assert(near_meters(right, panel.top))
+        assert(near_meters(panel.left, bottom))
         assert(near_meters(right, bottom))
     assert(not near_meters(640.0, 360.0))
 
@@ -37,14 +35,16 @@ fn there_is_a_place_for_every_plate_a_hull_can_hold()
 
 @test
 fn the_tube_the_logo_and_the_middle_card_are_centred()
-    for panel in [CHARGE_TUBE, LOGO, FRAMES + 1, PICTURES + 1]
-        assert_eq(panel_left(panel) + panel_width(panel) * 0.5, SCREEN_WIDTH as f32 / PIXELS_PER_POINT * 0.5)
+    for number in [CHARGE_TUBE, LOGO, FRAMES + 1, PICTURES + 1]
+        let panel = panel_of(number)
+        assert_eq(panel.left + panel.width * 0.5, SCREEN_WIDTH as f32 / PIXELS_PER_POINT * 0.5)
 
 @test
 fn the_frame_of_a_card_covers_the_card()
     for card in 0..OFFERS
-        assert_eq(card_under(panel_left(FRAMES + card) + 1.0, panel_top(FRAMES + card) + 1.0), card)
-    assert(abs(height(FRAMES) - CARD_HEIGHT) < 1.0)
+        let panel = panel_of(FRAMES + card)
+        assert_eq(card_under(panel.left + 1.0, panel.top + 1.0), card)
+        assert(abs(panel_height(panel) - CARD_HEIGHT) < 1.0)
 
 @test
 fn a_texel_beside_a_piece_is_its_nearest_one()

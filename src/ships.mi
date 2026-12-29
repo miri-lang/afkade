@@ -13,6 +13,9 @@ use local.upgrades
 const SHIPS = 4
 const NO_SHIP = -1
 
+// The upgrade each ship starts a run with.
+const SHIP_UPGRADE = [PLATING, LONG_ARC, RAM, LURE]
+
 // The row, in points.
 const SHIPS_LEFT = 188.0
 const SHIP_TOP = 262.0
@@ -35,14 +38,6 @@ fn ship_under(x f32, y f32) int
 fn shown_x(ship int) f32
     SHIPS_LEFT + ship as f32 * SHIP_STRIDE + SHIP_WIDTH * 0.5
 
-/// The upgrade `ship` starts a run with.
-fn ship_upgrade(ship int) int
-    match ship
-        0: PLATING
-        1: LONG_ARC
-        2: RAM
-        _: LURE
-
 /// The left edge of the art of `ship` in the atlas.
 fn ship_art_x(ship int) int
     SHIP_ART_X + ship * SHIP_TEXELS
@@ -50,7 +45,6 @@ fn ship_art_x(ship int) int
 /// Which way a ship faces that flies at `speed` across the picture: 1 as it is
 /// painted, to the left, and -1 to the right. A slow one stays as it was.
 fn facing(speed f32, before f32) f32
-    match speed
-        _ if abs(speed) < TURNING_SPEED: before
-        _ if speed > 0.0: -1.0
-        _: 1.0
+    if abs(speed) < TURNING_SPEED: return before
+    if speed > 0.0: return -1.0
+    1.0

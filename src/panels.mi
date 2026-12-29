@@ -65,66 +65,44 @@ const PIP_STRIDE = 3.25
 const PIP_SIZE = 8.0
 const PIP_DEPTH = 340.0
 
-/// The piece of art that `panel` shows. A plate may be broken instead, and the frame
-/// of a card golden.
-fn panel_piece(panel int) int
-    match panel
-        _ if panel < CHARGE_TUBE: INK
-        _ if panel == CHARGE_TUBE: TUBE
-        _ if panel < LOGO: PLATE
-        _ if panel == LOGO: LOGO_ART
-        _ if panel < PICTURES: SHIP_ART
-        _ if panel < FRAMES: PICTURE
-        _: FRAME
+/// A panel: the piece of art it shows, its left and top edge, and how wide it is. Its height
+/// follows from the shape of the piece.
+struct Panel
+    piece int
+    left f32
+    top f32
+    width f32
 
-/// The left edge of `panel`.
-fn panel_left(panel int) f32
-    match panel
-        _ if panel == SCORE_INK: 0.0
-        _ if panel == CHAIN_INK: 1070.0
-        _ if panel == CHARGE_TUBE: 520.0
-        _ if panel < LOGO: 14.0 + (panel - PLATE_ICONS) as f32 * 33.0
-        _ if panel == LOGO: 320.0
-        _ if panel < PICTURES: shown_x(panel - SHIP_ROW) - SHOWN_SIZE * 0.5
-        _ if panel < FRAMES: card_left(panel - PICTURES) + 22.0
-        _: card_left(panel - FRAMES)
-
-/// The top edge of `panel`.
-fn panel_top(panel int) f32
-    match panel
-        _ if panel == SCORE_INK: 6.0
-        _ if panel == CHAIN_INK: 280.0
-        _ if panel == CHARGE_TUBE: 674.0
-        _ if panel < LOGO: 678.0
-        _ if panel == LOGO: 14.0
-        _ if panel < PICTURES: SHIP_TOP + SHOWN_MIDDLE - SHOWN_SIZE * 0.5
-        _ if panel < FRAMES: CARD_TOP + 74.0
-        _: CARD_TOP
-
-/// How wide `panel` is. Its height follows from the shape of its piece.
-fn panel_width(panel int) f32
-    match panel
-        _ if panel < CHARGE_TUBE: 210.0
-        _ if panel == CHARGE_TUBE: 240.0
-        _ if panel < LOGO: 32.0
-        _ if panel == LOGO: 640.0
-        _ if panel < PICTURES: SHOWN_SIZE
-        _ if panel < FRAMES: 196.0
-        _: CARD_WIDTH
+/// The panel with this `number`. A plate may be broken instead, and the frame of a card golden.
+fn panel_of(number int) Panel
+    if number == SCORE_INK: return Panel(piece: INK, left: 0.0, top: 6.0, width: 210.0)
+    if number == CHAIN_INK: return Panel(piece: INK, left: 1070.0, top: 280.0, width: 210.0)
+    if number == CHARGE_TUBE: return Panel(piece: TUBE, left: 520.0, top: 674.0, width: 240.0)
+    if number < LOGO
+        let plate = number - PLATE_ICONS
+        return Panel(piece: PLATE, left: 14.0 + plate as f32 * 33.0, top: 678.0, width: 32.0)
+    if number == LOGO: return Panel(piece: LOGO_ART, left: 320.0, top: 14.0, width: 640.0)
+    if number < PICTURES
+        let left = shown_x(number - SHIP_ROW) - SHOWN_SIZE * 0.5
+        let top = SHIP_TOP + SHOWN_MIDDLE - SHOWN_SIZE * 0.5
+        return Panel(piece: SHIP_ART, left: left, top: top, width: SHOWN_SIZE)
+    if number < FRAMES
+        let left = card_left(number - PICTURES) + 22.0
+        return Panel(piece: PICTURE, left: left, top: CARD_TOP + 74.0, width: 196.0)
+    Panel(piece: FRAME, left: card_left(number - FRAMES), top: CARD_TOP, width: CARD_WIDTH)
 
 /// How high `panel` is.
-fn panel_height(panel int) f32
-    let piece = panel_piece(panel)
-    panel_width(panel) * PIECE_HEIGHT[piece] as f32 / PIECE_WIDTH[piece] as f32
+fn panel_height(panel Panel) f32
+    panel.width * PIECE_HEIGHT[panel.piece] as f32 / PIECE_WIDTH[panel.piece] as f32
 
 /// Whether a meter may be at a point of the screen. Most of the picture has none, and
 /// need not look through the list.
 fn near_meters(x f32, y f32) bool
     y < METERS_TOP or y > METERS_BOTTOM or x > CHAIN_LEFT and y > CHAIN_TOP and y < CHAIN_BOTTOM
 
-/// Whether `panel` shows its piece upside down: the ink that comes from the right.
-fn is_turned(panel int) bool
-    panel == CHAIN_INK
+/// Whether panel `number` shows its piece upside down: the ink that comes from the right.
+fn is_turned(number int) bool
+    number == CHAIN_INK
 
 /// Whether a press at a point of the screen ends a lost run for good.
 fn is_quit(x f32, y f32) bool

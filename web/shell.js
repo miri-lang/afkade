@@ -207,8 +207,10 @@ function showLeave() {
 let before = { phase: -1, awake: 0, card: -1, chain: 0, plates: 0, picks: 0, levels: 0, ended: false, asking: false, coins: 0, count: 0, finaleLit: 0, ship: -1, wave: 0, running: false, danger: 0, fired: 0, broken: [] };
 
 function show(shown) {
-  const { phase, seconds, score, chain, longest, plates, wave, picks, card, levels, biggest, ship, danger, fired, map, coins, count, awake } = shown;
-  const broken = [shown.mites, shown.darters, shown.cells, shown.insulators, shown.brutes];
+  const { phase, seconds, score, chain, longest, plates, wave, picks, levels, biggest, ship, danger, fired, map, coins, count, awake } = shown;
+  const card = shown["offer.card"];
+  const offers = ["first", "second", "third"].map((place) => shown[`offer.${place}`]);
+  const broken = ["mites", "darters", "cells", "insulators", "brutes"].map((kind) => shown[`broken.${kind}`]);
   const playing = phase === FLYING || phase === FINALE;
   const running = playing || phase === CHOOSING;
   // The chain goes back to 0 when it is counted, so its last value is kept.
@@ -216,7 +218,7 @@ function show(shown) {
   // The last chain of a lost run may still be burning, so the result waits.
   const asking = phase === OVER && count > 0 && count < CONTINUE_SECONDS;
   const ended = phase === OVER && chain === 0 && count === 0 && seconds >= CURTAIN_SECONDS;
-  const board = { phase, score, chain, longest, plates, wave, picks, levels, biggest, finaleLit, ended, asking, coins, count, awake, card, ship, running, danger, fired, broken, offers: [shown.first, shown.second, shown.third] };
+  const board = { phase, score, chain, longest, plates, wave, picks, levels, biggest, finaleLit, ended, asking, coins, count, awake, card, ship, running, danger, fired, broken, offers };
 
   const left = WAVE_SECONDS - seconds;
   const waiting = phase === WAITING || ended;

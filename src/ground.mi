@@ -34,13 +34,6 @@ fn seen_train(x f32, y f32, front f32, track f32) f32
     let top = track - TRAIN_HALF_WIDTH
     seen_height(x, y, back, front, top, track + TRAIN_HALF_WIDTH, TRAIN_HEIGHT)
 
-/// How much light a face takes. The roof has all of it.
-fn face_light(side int) f32
-    match side
-        _ if side == WALL_X: WALL_X_LIGHT
-        _ if side == WALL_Y: WALL_Y_LIGHT
-        _: 1.0
-
 /// The floor at `x`, `y`. It is made of square sections, some of them mirrored, and in the
 /// yard the rails lie on it. `copy` is the copy of the sheet it is taken from.
 fn floor_art(map int, x f32, y f32, copy int) Vec2<f32>
@@ -55,7 +48,7 @@ fn floor_art(map int, x f32, y f32, copy int) Vec2<f32>
     if chance(section, 6) < 0.5: across = 1.0 - across
     if chance(section, 7) < 0.5: along = 1.0 - along
     // Away from its border, so no texel of the art beside it shows.
-    let inset = level_divisor(copy) as f32 * 0.5 / SECTION_TEXELS as f32
+    let inset = LEVEL_DIVISOR[copy] as f32 * 0.5 / SECTION_TEXELS as f32
     let section_x = clamp(across, inset, 1.0 - inset) + (which % 2) as f32
     let section_y = clamp(along, inset, 1.0 - inset) + (which / 2) as f32
     Vec2(section_x, section_y) * SECTION_TEXELS as f32

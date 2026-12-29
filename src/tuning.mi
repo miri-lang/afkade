@@ -219,8 +219,8 @@ const KIND_SIZE [f32; 5] = [10.0, 26.0, 22.0, 21.0, 52.0]
 const PLAYER_SIZE = 50.0
 const GROUNDER_SCALE = 3.6
 
-// The night: the light everywhere on each map, the lamps, how dark a shadow and each wall is, and
-// what a burning crowd adds.
+// The night: the light everywhere on each map, the lamps, how dark a shadow is, what a roof and
+// the walls along y and along x take of the light, and what a burning crowd adds.
 const NIGHT_RED [f32; 3] = [0.62, 0.8, 0.85]
 const NIGHT_GREEN [f32; 3] = [0.52, 0.76, 0.8]
 const NIGHT_BLUE [f32; 3] = [0.78, 0.95, 1.05]
@@ -229,8 +229,7 @@ const BRIGHT_MIRRORS = 0.2
 const LAMP_REACH = 420.0
 const LAMP_POWER = 1.6
 const SHADE = 0.3
-const WALL_X_LIGHT = 0.45
-const WALL_Y_LIGHT = 0.8
+const FACE_LIGHT [f32; 3] = [1.0, 0.45, 0.8]
 const FIRE_RED f32 = 3.2
 const FIRE_GREEN f32 = 2.3
 const FIRE_BLUE f32 = 0.8

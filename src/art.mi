@@ -18,7 +18,9 @@ const SHEET_WIDTH = 2048
 // For each map: the row its sheet starts at, and how high the full size is.
 const SHEET_TOP = [0, 6656, 9984]
 const SHEET_HEIGHT = [3072, 1536, 1536]
+// Each copy of a sheet is so many times smaller than its full size. The full size is copy 0.
 const SHEET_COPIES = 4
+const LEVEL_DIVISOR = [1, 2, 4, 8]
 const SHIP_SHEET = 0
 
 // The maps are painted with this many texels for each arena unit.
@@ -83,18 +85,10 @@ const PLATFORM_ROWS = 432
 fn clamped(place int, count int) int
     min(max(place, 0), count - 1)
 
-/// How many times smaller than the full size the copy `level` of a sheet is.
-fn level_divisor(level int) int
-    match level
-        0: 1
-        1: 2
-        2: 4
-        _: 8
-
 /// Where the texel at `x`, `y` of the copy `level` of a sheet is in the buffer. Outside the
 /// copy it is the nearest one.
 fn texel_at(sheet int, x int, y int, level int) int
-    let divisor = level_divisor(level)
+    let divisor = LEVEL_DIVISOR[level]
     let column = clamped(x, SHEET_WIDTH / divisor)
     let row = clamped(y, SHEET_HEIGHT[sheet] / divisor)
     if level == 0: return (SHEET_TOP[sheet] + row) * SHEET_WIDTH + column
@@ -119,7 +113,7 @@ fn land_texel(sheet int, x int, y int) int
 /// Where the texel at `x`, `y` of the copy `level` of the side of a map is in the
 /// buffer. It repeats along `x`.
 fn platform_texel(sheet int, x int, y int, level int) int
-    let divisor = level_divisor(level)
+    let divisor = LEVEL_DIVISOR[level]
     let across = PLATFORM_TEXELS / divisor
     let column = (x % across + across) % across
     let row = clamped(y, PLATFORM_ROWS / divisor)
@@ -131,16 +125,15 @@ fn platform_texel(sheet int, x int, y int, level int) int
 /// The copy whose texels are closest to a pixel, when a pixel covers `texels` of
 /// a sheet.
 fn level_for(texels f32) int
-    match texels
-        _ if texels < 1.6: 0
-        _ if texels < 3.2: 1
-        _ if texels < 6.4: 2
-        _: 3
+    if texels < 1.6: return 0
+    if texels < 3.2: return 1
+    if texels < 6.4: return 2
+    3
 
 /// Where a place on the full size of a sheet is in its copy `level`, from the middle of one
 /// texel to the middle of the next.
 fn in_copy(place f32, level int) f32
-    place / level_divisor(level) as f32 - 0.5
+    place / LEVEL_DIVISOR[level] as f32 - 0.5
 
 // A place in the art lies between four texels, the corners 0 to 3. Mixed by their shares they
 // give a smooth picture.
@@ -159,17 +152,12 @@ fn corner_share(corner int, x f32, y f32) f32
     let share_y = 1.0 - abs((corner / 2) as f32 - fract(y))
     share_x * share_y
 
-/// What one step of a channel adds to a texel: red, green, blue, alpha.
-fn channel_step(which int) u32
-    match which
-        0: 1
-        1: 256
-        2: 65536
-        _: 16777216
+// What one step of each channel adds to a texel: red, green, blue, alpha.
+const CHANNEL_STEP [u32; 4] = [1, 256, 65536, 16777216]
 
 /// One channel of a texel in 0..1.
 fn channel(texel u32, which int) f32
-    (texel / channel_step(which) % 256) as f32 / 255.0
+    (texel / CHANNEL_STEP[which] % 256) as f32 / 255.0
 
 /// The red, green and blue of a texel, however much it covers.
 fn texel_colour(texel u32) Vec3<f32>

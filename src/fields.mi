@@ -198,10 +198,23 @@ struct Ground
     colour Vec3<f32>
     height f32
 
-/// What the page may know of the run, which it finds by these names. `first`, `second` and
-/// `third` are the upgrades on the three cards, and `card` is the one under the pointer.
-/// `danger` is 1 while a train, a hot beam or a surge is announced. The kinds count how many of
-/// each have broken since the game was opened.
+/// The upgrades on the three cards, and the card under the pointer.
+struct Offer
+    first f32
+    second f32
+    third f32
+    card f32
+
+/// How many drones of each kind have broken since the game was opened.
+struct Broken
+    mites f32
+    darters f32
+    cells f32
+    insulators f32
+    brutes f32
+
+/// What the page may know of the run, which it finds by these names. `danger` is 1 while a train,
+/// a hot beam or a surge is announced.
 struct Board
     phase f32
     seconds f32
@@ -213,20 +226,13 @@ struct Board
     alive f32
     wave f32
     picks f32
-    first f32
-    second f32
-    third f32
-    card f32
+    offer Offer
     levels f32
     biggest f32
     ship f32
     danger f32
     fired f32
-    mites f32
-    darters f32
-    cells f32
-    insulators f32
-    brutes f32
+    broken Broken
     map f32
     coins f32
     count f32

@@ -40,11 +40,10 @@ fn wanted_drones(wave int, seconds f32) int
 
 /// What each drone of a chain is worth. Longer chains pay more for every drone.
 fn chain_tier(drones f32) int
-    match drones
-        _ if drones < 100.0: 1
-        _ if drones < 1000.0: 2
-        _ if drones < 10000.0: 3
-        _: 4
+    if drones < 100.0: return 1
+    if drones < 1000.0: return 2
+    if drones < 10000.0: return 3
+    4
 
 /// The points for a finished chain of `drones`.
 fn chain_points(drones f32) f32
@@ -52,10 +51,9 @@ fn chain_points(drones f32) f32
 
 /// How many upgrades a finale that lit `drones` buys.
 fn upgrades_won(drones f32) int
-    match drones
-        _ if drones < 1000.0: 1
-        _ if drones < 10000.0: 2
-        _: 3
+    if drones < 1000.0: return 1
+    if drones < 10000.0: return 2
+    3
 
 /// The charge after `step` seconds with `near` drones close by. It ends at 1.
 fn charged(charge f32, near f32, step f32) f32

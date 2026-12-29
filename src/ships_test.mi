@@ -37,4 +37,4 @@ fn a_ship_turns_with_its_flight_and_keeps_its_side_when_slow()
 fn every_ship_starts_with_another_upgrade()
     for ship in 0..SHIPS
         for other in 0..ship
-            assert(ship_upgrade(ship) != ship_upgrade(other))
+            assert(SHIP_UPGRADE[ship] != SHIP_UPGRADE[other])

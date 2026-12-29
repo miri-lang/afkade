@@ -81,9 +81,10 @@ kernel or a function, not as a framework layer.
 ## 3. Writing Miri well
 
 - The code is what a fluent author would write: minimal, and obvious to read.
-- Choosing one of several values is a `match`, or a table when the choice is by
-  number. A name in an arm takes the value instead of comparing it, so a named constant
-  goes into a guard: `_ if side == ROOF: 1.0`.
+- Choosing one of a few values is an early return for each: `if kind == BRUTE: return 0.75`.
+  One value for each number, counted from 0, is a table: `KIND_SIZE[kind]`. A `match` is for
+  what its arms can name: literals, the variants of an enum. A constant is none of these, so
+  `_ if kind == BRUTE` is an `if` in disguise. A `Map` is for the CPU: no kernel can hold one.
 - Full words for names: `lamp_radius`, not `lr`. `x`, `y`, `dx`, `dy` are fine.
   `snake_case` for functions and variables, `UpperCamelCase` for types,
   `SCREAMING_SNAKE_CASE` for constants.
@@ -96,7 +97,9 @@ kernel or a function, not as a framework layer.
   topic: it changes `run_b` in place and finds what the topics above it decided.
 - A function with several results returns one value that holds them: a vector for a colour or
   a place, a type of its own for the rest.
-- Device buffers hold 32-bit numbers, vectors of them, and types with up to 32 of them.
+- Fields that belong together are a type of their own inside the larger one.
+- Device buffers hold 32-bit numbers, vectors of them, and types with up to 32 of them,
+  those of the types inside counted too.
   `bool` and 64-bit elements do not run on the web.
 - Every source file, in any language, opens with the two lines the others carry:
   the SPDX licence and the copyright. A Miri file with something to explain says
