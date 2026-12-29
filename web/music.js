@@ -9,7 +9,6 @@
 // has them, with a `songs.json` that says for each one:
 //
 //   file    its name in the folder
-//   enter   the second it starts from when it follows another song
 //   leave   the second at which the next song starts
 //
 // Without them the list is empty and only the sounds are heard.
@@ -31,20 +30,20 @@ async function load(context, { file }) {
   return context.decodeAudioData(await answer.arrayBuffer());
 }
 
-// Plays a song and returns the moment it is over.
-function play({ context, volume, sources }, song, from, start) {
+// Plays a song, faded in when it follows another one, and returns the moment it is over.
+function play({ context, volume, sources }, song, start, follows) {
   const source = context.createBufferSource();
   const fade = context.createGain();
-  const end = start + song.duration - from;
+  const end = start + song.duration;
   source.buffer = song;
   source.connect(fade).connect(volume);
-  if (from > 0) {
+  if (follows) {
     fade.gain.setValueAtTime(0, start);
     fade.gain.linearRampToValueAtTime(1, start + FADE_IN_SECONDS);
   }
   fade.gain.setValueAtTime(1, end - FADE_OUT_SECONDS);
   fade.gain.linearRampToValueAtTime(0, end);
-  source.start(start, from);
+  source.start(start);
   sources.add(source);
   return new Promise((over) => {
     source.onended = () => {
@@ -69,7 +68,7 @@ export async function start() {
 
   // Two songs at most are held in memory: the one that plays and the one that follows.
   let begins = 0;
-  let from = 0;
+  let follows = false;
   let over = Promise.resolve();
   for (let at = next; ; at = next) {
     const song = songs[at];
@@ -77,12 +76,12 @@ export async function start() {
     if (loaded === null || run !== mine) return;
     begins = Math.max(begins, context.currentTime);
     const before = over;
-    over = play(mine, loaded, from, begins);
+    over = play(mine, loaded, begins, follows);
     await before;
     if (run !== mine) return;
     next = (at + 1) % songs.length;
-    begins += song.leave - from;
-    from = songs[next].enter;
+    begins += song.leave;
+    follows = true;
   }
 }
 
